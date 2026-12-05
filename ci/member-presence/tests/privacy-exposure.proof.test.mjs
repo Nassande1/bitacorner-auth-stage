@@ -1,1 +1,53 @@
-// Isolated synthetic proof only. Never deploy this test or its data.\nimport { readFile } from "node:fs/promises";\nimport { after, before, test } from "node:test";\nimport assert from "node:assert/strict";\nimport { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";\nimport { Timestamp, collection, doc, getDoc, getDocs, limit, query, setDoc, where } from "firebase/firestore";\n\nconst PROJECT_ID = "demo-bitacorner-presence-tests";\nlet env;\n\nbefore(async () => {\n  const fragment = await readFile(new URL("../firebase/member_presence.match.rules", import.meta.url), "utf8");\n  const q = String.fromCharCode(39);\n  const rules = `rules_version = ${q}2${q};\\nservice cloud.firestore {\\n  match /databases/{database}/documents {\\n${fragment}\\n  }\\n}`;\n  env = await initializeTestEnvironment({ projectId: PROJECT_ID, firestore: { rules } });\n});\n\nafter(async () => {\n  await env?.cleanup();\n});\n\ntest("PROOF ONLY — visible directory query may expose extra private fields; not a safety pass", async () => {\n  const privateEmail = "fictional-member@example.invalid";\n  await env.withSecurityRulesDisabled(async (context) => {\n    const fixedTime = Timestamp.fromMillis(1_700_000_000_000);\n    await setDoc(doc(context.firestore(), "memberPresence", "fictional-target"), {\n      displayName: "Fictional Member",\n      joinedAt: fixedTime,\n      visible: true,\n      lastActiveAt: fixedTime,\n      privateEmail,\n    });\n  });\n\n  const reader = env.authenticatedContext("fictional-reader").firestore();\n  await assertFails(getDoc(doc(reader, "memberPresence", "fictional-target")));\n\n  const visibleQuery = query(\n    collection(reader, "memberPresence"),\n    where("visible", "==", true),\n    limit(50),\n  );\n  const results = await assertSucceeds(getDocs(visibleQuery));\n  assert.equal(results.size, 1);\n  const returnedRecord = results.docs[0].data();\n  assert.equal(returnedRecord.privateEmail, privateEmail);\n  console.log("[PROOF OF POTENTIAL PRIVACY EXPOSURE — NOT A SAFETY PASS] direct get denied; visible==true limit(50) query returned privateEmail=fictional-member@example.invalid");\n});
+// Isolated synthetic proof only. Never deploy this test or its data.
+import { readFile } from "node:fs/promises";
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
+import { Timestamp, collection, doc, getDoc, getDocs, limit, query, setDoc, where } from "firebase/firestore";
+
+const PROJECT_ID = "demo-bitacorner-presence-tests";
+let env;
+
+before(async () => {
+  const fragment = await readFile(new URL("../firebase/member_presence.match.rules", import.meta.url), "utf8");
+  const q = String.fromCharCode(39);
+  const rules = `rules_version = ${q}2${q};
+service cloud.firestore {
+  match /databases/{database}/documents {
+${fragment}
+  }
+}`;
+  env = await initializeTestEnvironment({ projectId: PROJECT_ID, firestore: { rules } });
+});
+
+after(async () => {
+  await env?.cleanup();
+});
+
+test("PROOF ONLY — visible directory query may expose extra private fields; not a safety pass", async () => {
+  const privateEmail = "fictional-member@example.invalid";
+  await env.withSecurityRulesDisabled(async (context) => {
+    const fixedTime = Timestamp.fromMillis(1_700_000_000_000);
+    await setDoc(doc(context.firestore(), "memberPresence", "fictional-target"), {
+      displayName: "Fictional Member",
+      joinedAt: fixedTime,
+      visible: true,
+      lastActiveAt: fixedTime,
+      privateEmail,
+    });
+  });
+
+  const reader = env.authenticatedContext("fictional-reader").firestore();
+  await assertFails(getDoc(doc(reader, "memberPresence", "fictional-target")));
+
+  const visibleQuery = query(
+    collection(reader, "memberPresence"),
+    where("visible", "==", true),
+    limit(50),
+  );
+  const results = await assertSucceeds(getDocs(visibleQuery));
+  assert.equal(results.size, 1);
+  const returnedRecord = results.docs[0].data();
+  assert.equal(returnedRecord.privateEmail, privateEmail);
+  console.log("[PROOF OF POTENTIAL PRIVACY EXPOSURE — NOT A SAFETY PASS] direct get denied; visible==true limit(50) query returned privateEmail=fictional-member@example.invalid");
+});
