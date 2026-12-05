@@ -1,0 +1,65 @@
+import { readFile } from 'node:fs/promises';
+import { after, before, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+
+const PROJECT_ID = 'demo-bitacorner-social-tests';
+let env;
+before(async () => {
+  const rules = await readFile(new URL('../firebase/firestore.rules', import.meta.url), 'utf8');
+  env = await initializeTestEnvironment({ projectId: PROJECT_ID, firestore: { rules } });
+});
+after(async () => { await env?.cleanup(); });
+beforeEach(async () => { await env.clearFirestore(); });
+const dbAs = (uid) => env.authenticatedContext(uid).firestore();
+const unauth = () => env.unauthenticatedContext().firestore();
+function priv(handle, displayName = 'Sample Name') {
+  return { displayName, handle, handleKey: handle, discoverable: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+}
+function pub(handle, displayName = 'Sample Name') { return { handle, displayName, publishedAt: serverTimestamp() }; }
+async function register(db, uid, handle, name = 'Sample Name') {
+  await runTransaction(db, async tx => {
+    tx.set(doc(db, 'profileHandles', handle), { uid, createdAt: serverTimestamp() });
+    tx.set(doc(db, 'profiles', uid), priv(handle, name));
+  });
+}
+async function optIn(db, uid, handle, name = 'Sample Name') {
+  await runTransaction(db, async tx => {
+    tx.update(doc(db, 'profiles', uid), { discoverable: true, updatedAt: serverTimestamp() });
+    tx.set(doc(db, 'directoryProfiles', uid), pub(handle, name));
+  });
+}
+function makePost(uid, handle, name = 'Sample Name', body = 'Test post') {
+  return { authorUid: uid, authorHandle: handle, authorName: name, body, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), visibility: 'public' };
+}
+
+test('profiles start private; only owner can read/write, and handles reserve atomically', async () => {
+  await assertFails(register(unauth(), 'alice', 'alice_01'));
+  const alice = dbAs('alice');
+  await assertSucceeds(register(alice, 'alice', 'alice_01'));
+  assert.equal((await getDoc(doc(alice, 'profiles', 'alice'))).get('discoverable'), false);
+  await assertFails(getDoc(doc(dbAs('mallory'), 'profiles', 'alice')));
+  await assertFails(getDocs(collection(alice, 'profiles')));
+  await assertFails(getDoc(doc(alice, 'profileHandles', 'alice_01')));
+  await assertFails(register(dbAs('bob'), 'bob', 'alice_01'));
+  await assertFails(register(alice, 'mallory', 'mallory_1'));
+  await assertFails(register(dbAs('carol'), 'carol', 'not-valid'));
+});
+
+test('private schema, stable handle, and account deletion are protected', async () => {
+  const alice = dbAs('alice');
+  await assertSucceeds(register(alice, 'alice', 'alice_01'));
+  await assertFails(updateDoc(doc(alice, 'profiles', 'alice'), { email: 'not-allowed' }));
+  await assertFails(updateDoc(doc(alice, 'profiles', 'alice'), { handle: 'other_name' }));
+  await assertFails(deleteDoc(doc(alice, 'profiles', 'alice')));
+  await assertFails(deleteDoc(doc(alice, 'profileHandles', 'alice_01')));
+  await assertFails(updateDoc(doc(alice, 'profileHandles', 'alice_01'), { uid: 'mallory' }));
+});
+
+test('directory is opt-in, allowlisted, and visibility changes are atomic', async () => {
+  const alice = dbAs('alice'); await assertSucceeds(register(alice, 'alice', 'alice_01'));
+  assert.equal((await assertSucceeds(getDoc(doc(dbAs('bob'), 'directoryProfiles', 'alice')))).exists(), false);
+  await assertSucceeds(optIn(alice, 'alice', 'alice_01'));
+  const result = await assertSucceeds(getDoc(doc(dbAs('bob'), 'directoryProfiles', 'alice')));
+  assert.
