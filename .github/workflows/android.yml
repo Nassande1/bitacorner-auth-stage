@@ -8,6 +8,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Check local WebView loading and request policy
+        run: python3 ci/check_local_webview.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
