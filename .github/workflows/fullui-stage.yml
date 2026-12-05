@@ -1,0 +1,38 @@
+name: Build Bitacorner full-UI auth stage
+on:
+  push:
+    paths:
+      - 'fullui-stage/**'
+      - '.github/workflows/fullui-stage.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Restore full UI asset from committed compressed chunks
+        working-directory: fullui-stage
+        run: python3 ci/restore_ui_asset.py
+      - name: Check full-UI auth integration and WebView boundary
+        working-directory: fullui-stage
+        run: python3 ci/check_auth_stage.py
+      - name: Build unsigned APK
+        working-directory: fullui-stage
+        run: gradle --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bitacorner-full-ui-auth-unsigned
+          path: fullui-stage/app/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
