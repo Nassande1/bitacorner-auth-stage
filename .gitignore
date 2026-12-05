@@ -1,0 +1,8 @@
+.gradle/
+**/build/
+local.properties
+.private/
+*.p12
+*.keystore
+app/google-services.json
+app/src/main/assets/bitacorner-firebase.json
