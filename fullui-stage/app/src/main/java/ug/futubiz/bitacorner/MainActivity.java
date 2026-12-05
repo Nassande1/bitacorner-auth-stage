@@ -235,7 +235,7 @@ public final class MainActivity extends Activity {
                     sendPageState("error", "Firebase could not verify this Google account. Check provider setup and try again.");
                 }
             }));
-        } catch (GoogleIdTokenParsingException | RuntimeException ignored) {
+        } catch (RuntimeException ignored) {
             if (AUTH_GATE.finishBeforeFirebaseMutation(operation)) {
                 clearOperation(operation);
                 sendPageState("error", "Google returned an invalid sign-in response.");
