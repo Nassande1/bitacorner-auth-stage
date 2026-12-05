@@ -1,5 +1,5 @@
-name: Build unsigned Bitacorner test
-on: [push, workflow_dispatch]
+name: Build isolated chat stage
+on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -16,13 +16,15 @@ jobs:
         with:
           gradle-version: '8.11.1'
           cache-disabled: true
-      - name: Restore UI asset
-        run: cat app/src/main/assets/prototype.*.b64 | base64 -d | gzip -d > app/src/main/assets/bitacorner-prototype.html && rm app/src/main/assets/prototype.*.b64
+      - name: Restore staged Java source
+        run: |
+          cat ci-source/MainActivity.*.b64 | base64 -d > app/src/main/java/ug/futubiz/bitacorner/authstage/MainActivity.java
+          cat ci-source/FirestoreChatRepository.*.b64 | base64 -d > app/src/main/java/ug/futubiz/bitacorner/chat/FirestoreChatRepository.java
       - name: Build unsigned release
         run: gradle --no-daemon assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: bitacorner-unsigned
+          name: bitacorner-chat-unsigned
           path: app/build/outputs/apk/release/*-unsigned.apk
           if-no-files-found: error
           retention-days: 1
