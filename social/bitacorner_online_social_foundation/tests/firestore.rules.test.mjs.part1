@@ -1,0 +1,47 @@
+deepEqual(Object.keys(result.data()).sort(), ['displayName', 'handle', 'publishedAt']);
+  await assertFails(getDocs(query(collection(unauth(), 'directoryProfiles'), limit(10))));
+  const lookup = await assertSucceeds(getDocs(query(collection(dbAs('bob'), 'directoryProfiles'), where('handle', '==', 'alice_01'), limit(1))));
+  assert.equal(lookup.size, 1);
+  await assertFails(getDocs(query(collection(dbAs('bob'), 'directoryProfiles'), limit(51))));
+  await assertSucceeds(runTransaction(alice, async tx => {
+    tx.update(doc(alice, 'profiles', 'alice'), { discoverable: false, updatedAt: serverTimestamp() });
+    tx.delete(doc(alice, 'directoryProfiles', 'alice'));
+  }));
+  assert.equal((await getDoc(doc(dbAs('bob'), 'directoryProfiles', 'alice'))).exists(), false);
+  await assertFails(updateDoc(doc(alice, 'profiles', 'alice'), { discoverable: true, displayName: 'Mismatch', updatedAt: serverTimestamp() }));
+});
+
+test('timeline requires discoverable author, strict content, authenticated bounded reads, owner edit/delete', async () => {
+  const alice = dbAs('alice'); await assertSucceeds(register(alice, 'alice', 'alice_01'));
+  const postRef = doc(alice, 'timelinePosts', 'sample-post');
+  await assertFails(setDoc(postRef, makePost('alice', 'alice_01')));
+  await assertSucceeds(optIn(alice, 'alice', 'alice_01'));
+  await assertFails(setDoc(postRef, { ...makePost('alice', 'alice_01'), email: 'not-allowed' }));
+  await assertFails(setDoc(doc(alice, 'timelinePosts', 'spoof'), makePost('mallory', 'alice_01')));
+  await assertSucceeds(setDoc(postRef, makePost('alice', 'alice_01')));
+  const feed = query(collection(dbAs('bob'), 'timelinePosts'), where('visibility', '==', 'public'), orderBy('createdAt', 'desc'), limit(50));
+  assert.equal((await assertSucceeds(getDocs(feed))).size, 1);
+  await assertFails(getDocs(query(collection(dbAs('bob'), 'timelinePosts'), limit(51))));
+  await assertFails(getDocs(query(collection(unauth(), 'timelinePosts'), limit(10))));
+  await assertFails(updateDoc(doc(dbAs('bob'), 'timelinePosts', 'sample-post'), { body: 'intrusion', updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(postRef, { body: 'Edited text', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(postRef, { authorUid: 'mallory', body: 'Spoof', updatedAt: serverTimestamp() }));
+  await assertFails(deleteDoc(doc(dbAs('bob'), 'timelinePosts', 'sample-post')));
+  await assertSucceeds(deleteDoc(postRef));
+});
+
+test('friend requests are addressed to opted-in accounts and private to participants', async () => {
+  const alice = dbAs('alice'); const bob = dbAs('bob'); const mallory = dbAs('mallory');
+  await assertSucceeds(register(alice, 'alice', 'alice_01'));
+  await assertSucceeds(register(bob, 'bob', 'bob_002'));
+  await assertSucceeds(optIn(bob, 'bob', 'bob_002'));
+  const req = { fromUid: 'alice', toUid: 'bob', status: 'pending', createdAt: serverTimestamp() };
+  await assertFails(setDoc(doc(alice, 'friendRequests', 'to-hidden-user'), { ...req, toUid: 'alice' }));
+  await assertFails(setDoc(doc(alice, 'friendRequests', 'spoof'), { ...req, fromUid: 'mallory' }));
+  await assertSucceeds(setDoc(doc(alice, 'friendRequests', 'r1'), req));
+  assert.equal((await assertSucceeds(getDoc(doc(bob, 'friendRequests', 'r1')))).get('status'), 'pending');
+  await assertFails(getDoc(doc(mallory, 'friendRequests', 'r1')));
+  await assertFails(updateDoc(doc(alice, 'friendRequests', 'r1'), { status: 'accepted', respondedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(bob, 'friendRequests', 'r1'), { toUid: 'mallory', status: 'accepted', respondedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(bob, 'friendRequests', 'r1'), { status: 'accepted', respondedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(bob, 'f
