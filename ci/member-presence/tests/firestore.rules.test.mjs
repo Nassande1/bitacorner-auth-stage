@@ -165,6 +165,10 @@ test('directory queries must be visible-only and bounded to at most 50 records',
   const result = await assertSucceeds(getDocs(publicDirectory(reader, 2)));
   assert.equal(result.size, 2);
   assert.equal(result.docs.every((entry) => entry.data().visible === true), true);
+  const publicFields = ['displayName', 'joinedAt', 'lastActiveAt', 'visible'].sort();
+  for (const entry of result.docs) {
+    assert.deepEqual(Object.keys(entry.data()).sort(), publicFields);
+  }
   await assertFails(getDocs(query(collection(reader, 'memberPresence'), limit(50)))); // Missing visible filter.
   await assertFails(getDocs(query(
     collection(reader, 'memberPresence'), where('visible', '==', false), limit(50),
