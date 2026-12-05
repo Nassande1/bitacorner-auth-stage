@@ -16,22 +16,26 @@ match /memberPresence/{uid} {
       && data.displayName is string
       && data.displayName.size() >= 1
       && data.displayName.size() <= 40
+      && !data.displayName.matches('.*@.*')
       && data.joinedAt is timestamp
       && data.visible is bool
       && data.lastActiveAt is timestamp;
   }
 
-  // Direct reads expose only profiles whose owners opted into public visibility.
+  // The owner can inspect their own hidden record to manage consent. Other
+  // authenticated members can read only valid, opted-in records.
   allow get: if presenceSignedIn()
-    && presenceValidProfile(resource.data)
-    && resource.data.visible == true;
+    && (uid == request.auth.uid
+      || (presenceValidProfile(resource.data) && resource.data.visible == true));
 
-  // Public directory reads must explicitly query visible profiles and cap each page.
-  // Rules also evaluate resource.data.visible for every returned document.
+  // Keep list authorization to predicates Firestore can prove from query
+  // constraints. Per-document schema predicates here make a correctly filtered
+  // visible-only query fail closed because query filters cannot prove field shape.
+  // Client writes enforce the exact public schema; admin/migration writes must
+  // preserve that invariant and sanitize legacy records before enabling listing.
   allow list: if presenceSignedIn()
     && request.query.limit != null
     && request.query.limit <= 50
-    && presenceValidProfile(resource.data)
     && resource.data.visible == true;
 
   // The document ID must be the caller's Firebase Auth UID. All timestamps are

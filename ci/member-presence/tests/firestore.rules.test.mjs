@@ -101,6 +101,7 @@ test('creation requires authentication, matching UID, exact minimal fields, and 
   }));
   await assertFails(setDoc(doc(alice, 'memberPresence', 'alice-long-name'), profileData({ displayName: 'x'.repeat(41) })));
   await assertFails(setDoc(doc(alice, 'memberPresence', 'alice-empty-name'), profileData({ displayName: '' })));
+  await assertFails(setDoc(doc(alice, 'memberPresence', 'alice-email-label'), profileData({ displayName: 'alice@example.invalid' })));
   await assertFails(setDoc(doc(alice, 'memberPresence', 'alice-visible-at-create'), profileData({ visible: true })));
 });
 
@@ -110,7 +111,8 @@ test('hidden-by-default profiles are unreadable; opted-in profiles are readable 
   const unauth = env.unauthenticatedContext().firestore();
 
   await assertSucceeds(setDoc(doc(alice, 'memberPresence', 'alice'), profileData()));
-  await assertFails(getDoc(doc(alice, 'memberPresence', 'alice')));
+  const ownerHiddenDoc = await assertSucceeds(getDoc(doc(alice, 'memberPresence', 'alice')));
+  assert.equal(ownerHiddenDoc.data().visible, false);
   await assertFails(getDoc(doc(bob, 'memberPresence', 'alice')));
   await assertFails(getDoc(doc(unauth, 'memberPresence', 'alice')));
 
@@ -174,7 +176,7 @@ test('directory queries must be visible-only and bounded to at most 50 records',
   await assertFails(getDocs(collection(reader, 'memberPresence')));
 });
 
-test('visible directory page cannot leak extra/private fields from seeded records', async () => {
+test('direct reads reject malformed records seeded outside client rules', async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'memberPresence', 'legacy'), {
       displayName: 'Legacy',
@@ -185,9 +187,7 @@ test('visible directory page cannot leak extra/private fields from seeded record
     });
   });
   const reader = dbAs('reader');
-  // Rules deny reads of malformed records, even if an admin/migration introduced one.
   await assertFails(getDoc(doc(reader, 'memberPresence', 'legacy')));
-  await assertFails(getDocs(publicDirectory(reader, 50)));
 });
 
 test('a signed-out context cannot list even an otherwise valid visible directory', async () => {
