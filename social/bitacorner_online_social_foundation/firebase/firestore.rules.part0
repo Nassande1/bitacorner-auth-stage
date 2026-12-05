@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function socialSignedIn() { return request.auth != null; }
+    function socialHandle(value) {
+      return value is string && value.matches('^[a-z0-9_]{3,20}$');
+    }
+    function validPrivateProfile(data) {
+      return data.keys().hasAll(['displayName','handle','handleKey','discoverable','createdAt','updatedAt'])
+        && data.keys().hasOnly(['displayName','handle','handleKey','discoverable','createdAt','updatedAt'])
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && socialHandle(data.handle) && data.handleKey == data.handle
+        && data.discoverable is bool && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+    function validDirectory(data) {
+      return data.keys().hasAll(['displayName','handle','publishedAt'])
+        && data.keys().hasOnly(['displayName','handle','publishedAt'])
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && socialHandle(data.handle) && data.publishedAt is timestamp;
+    }
+    function validTimelinePost(data) {
+      return data.keys().hasAll(['authorUid','authorHandle','authorName','body','createdAt','updatedAt','visibility'])
+        && data.keys().hasOnly(['authorUid','authorHandle','authorName','body','createdAt','updatedAt','visibility'])
+        && data.authorUid is string && data.authorHandle is string && socialHandle(data.authorHandle)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1000
+        && data.createdAt is timestamp && data.updatedAt is timestamp && data.visibility == 'public';
+    }
+    function validFriendRequest(data) {
+      return data.keys().hasAll(['fromUid','toUid','status','createdAt'])
+        && data.keys().hasOnly(['fromUid','toUid','status','createdAt','respondedAt'])
+        && data.fromUid is string && data.toUid is string && data.fromUid != data.toUid
+        && data.status in ['pending','accepted','declined'] && data.createdAt is timestamp;
+    }
+    function timelineAuthorMatchesDirectory(uid, data) {
+      let p = /databases/$(database)/documents/directoryProfiles/$(uid);
+      return exists(p) && get(p).data.handle == data.authorHandle
+        && get(p).data.displayName == data.authorName;
+    }
+
+    // Private profile; discovery is a separate, explicit and atomic opt-in.
+    match /profiles/{uid} {
+      allow get, list: if socialSignedIn() && request.auth.uid == uid;
+      allow create: if socialSignedIn() && request.auth.uid == uid
+        && !exists(/databases/$(database)/documents/profiles/$(uid))
+        && validPrivateProfile(request.resource.data)
+        && request.resource.data.discoverable == false
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/profileHandles/$(request.resource.data.handleKey))
+        && getAfter(/databases/$(database)/documents/profileHandles/$(request.resource.data.handleKey)).data.uid == uid;
+      allow update: if socialSignedIn() && request.auth.uid == uid
+        && validPrivateProfile(request.resource.data)
+        && request.resource.data.handle == resource.data.handle
+        && request.resource.data.handleKey == resource.data.handleKey
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && ((request.resource.data.discoverable == true
+             && existsAfter(/databases/$(database)/documents/directoryProfiles/$(uid))
+             && getAfter(/databases/$(data
