@@ -24,6 +24,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - run: cat firebase/firestore.rules.part0 firebase/firestore.rules.part1 firebase/firestore.rules.part2 firebase/firestore.rules.part3 > firebase/firestore.rules
+      - run: cat tests/firestore.rules.test.mjs.part0 tests/firestore.rules.test.mjs.part1 tests/firestore.rules.test.mjs.part2 > tests/firestore.rules.test.mjs
       - run: npm install --no-audit --no-fund
       - run: node --check tests/firestore.rules.test.mjs
       - run: npx firebase emulators:exec --project demo-bitacorner-social-tests --only firestore --non-interactive "node --test tests/firestore.rules.test.mjs"
