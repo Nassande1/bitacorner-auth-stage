@@ -1,0 +1,43 @@
+name: Firestore Rules Emulator Tests
+
+on:
+  push:
+    branches:
+      - ci/firestore-rules-emulator-20261205
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firestore-rules:
+    name: Run Firestore Rules Emulator suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out isolated CI branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Set up Java for Firestore Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Create ephemeral demo-only Firebase config
+        run: |
+          cat > firebase.json <<'JSON'
+          {
+            "firestore": { "rules": "firebase/firestore.rules" },
+            "emulators": {
+              "firestore": { "port": 8080 },
+              "ui": { "enabled": false }
+            }
+          }
+          JSON
+      - name: Install isolated test dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run Firestore Rules Emulator tests
+        run: npm run test:rules
