@@ -1,0 +1,34 @@
+riendRequests', 'r1'), { status: 'declined', respondedAt: serverTimestamp() }));
+  await assertFails(deleteDoc(doc(bob, 'friendRequests', 'r1')));
+  const incoming = query(collection(bob, 'friendRequests'), where('toUid', '==', 'bob'), where('status', '==', 'pending'), orderBy('createdAt', 'desc'), limit(50));
+  await assertSucceeds(getDocs(incoming));
+  await assertFails(getDocs(query(collection(mallory, 'friendRequests'), limit(20))));
+});
+
+test('chat and presence collection protections remain in the composed ruleset', async () => {
+  await assertFails(setDoc(doc(dbAs('mallory'), 'chats', 'unauthorized'), { participants: ['mallory', 'alice'], createdBy: 'mallory', createdAt: serverTimestamp() }));
+  const alice = dbAs('alice');
+  await assertSucceeds(setDoc(doc(alice, 'memberPresence', 'alice'), { displayName: 'Sample Name', joinedAt: serverTimestamp(), visible: false, lastActiveAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(dbAs('bob'), 'memberPresence', 'alice')));
+});
+
+
+test('pre-existing accepted-chat lifecycle, immutable messages and opt-in presence still authorize', async () => {
+  const alice = dbAs('alice'); const bob = dbAs('bob'); const mallory = dbAs('mallory');
+  const requestRef = doc(alice, 'chatRequests', 'chat-r1');
+  await assertSucceeds(setDoc(requestRef, { fromUid: 'alice', toUid: 'bob', status: 'pending', createdAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(bob, 'chatRequests', 'chat-r1'), { status: 'accepted', acceptedAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(alice, 'chats', 'chat-r1'), { participants: ['alice','bob'], createdBy: 'alice', createdAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(mallory, 'chats', 'chat-r1')));
+  const message = doc(alice, 'chats', 'chat-r1', 'messages', 'm1');
+  await assertSucceeds(setDoc(message, { senderId: 'alice', body: 'Consent-gated text', sentAt: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(bob, 'chats', 'chat-r1', 'messages', 'm1')));
+  await assertFails(setDoc(doc(mallory, 'chats', 'chat-r1', 'messages', 'm2'), { senderId: 'mallory', body: 'No', sentAt: serverTimestamp() }));
+  await assertFails(updateDoc(message, { body: 'Edited', sentAt: serverTimestamp() }));
+  const presence = doc(alice, 'memberPresence', 'alice');
+  await assertSucceeds(setDoc(presence, { displayName: 'Sample Name', joinedAt: serverTimestamp(), visible: false, lastActiveAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(bob, 'memberPresence', 'alice')));
+  await assertSucceeds(updateDoc(presence, { visible: true, lastActiveAt: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(bob, 'memberPresence', 'alice')));
+  await assertFails(updateDoc(doc(bob, 'memberPresence', 'alice'), { visible: false, lastActiveAt: serverTimestamp() }));
+});
