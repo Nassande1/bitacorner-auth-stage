@@ -35,6 +35,19 @@ require('return new WebResourceResponse' in java and 'isTrustedAsset(uri)' in ja
         'remote WebView requests are denied')
 require('getIdToken()' in java and 'sendPageState("signed_in", "")' in java,
         'Google token is used only natively; only state is sent to UI')
+gate = (ROOT / 'app/src/main/java/ug/futubiz/bitacorner/AuthOperationGate.java').read_text(encoding='utf-8')
+gate_test = (ROOT / 'app/src/test/java/ug/futubiz/bitacorner/AuthOperationGateTest.java').read_text(encoding='utf-8')
+require('AUTH_GATE.invalidate()' in java and 'AUTH_GATE.finishFirebaseMutation(operation)' in java and
+        'addOnCompleteListener(task -> runOnUiThread' in java and 'addOnCompleteListener(this' not in java,
+        'sign-out and Activity teardown invalidate native callbacks without Activity-bound task listeners')
+require('AUTH_GATE.startFirebaseMutation(operation)' in java and 'isFirebaseMutationPending()' in java and
+        'signInPending' not in java,
+        'only one Firebase auth mutation can be pending and stale state is suppressed')
+require(all(token in gate for token in ['begin()', 'invalidate()', 'finishFirebaseMutation(long operation)', 'finishBeforeFirebaseMutation(long operation)']) and
+        all(token in gate_test for token in ['signOutInvalidatesLateFirebaseResultAndBlocksOverlap',
+             'staleCredentialCallbackCannotClearNewOperation', 'signOutDuringPickerReleasesSlotButRejectsOldResult',
+             'duplicateSignInIsRejectedUntilFirebaseTaskCompletes']),
+        'unit tests cover late picker/task callbacks, sign-out, and overlapping attempts')
 require(all('REPLACE_WITH_' + x in config for x in ['FIREBASE_APP_ID','FIREBASE_API_KEY','FIREBASE_PROJECT_ID','GOOGLE_WEB_CLIENT_ID']),
         'only safe Firebase/OAuth placeholders included')
 require('firebaseConfig = {' not in html and 'YOUR_API_KEY' not in html,

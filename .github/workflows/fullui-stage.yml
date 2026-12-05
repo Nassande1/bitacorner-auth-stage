@@ -29,7 +29,7 @@ jobs:
         run: python3 ci/check_auth_stage.py
       - name: Build unsigned APK
         working-directory: fullui-stage
-        run: gradle --no-daemon assembleRelease
+        run: gradle --no-daemon testReleaseUnitTest assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: bitacorner-full-ui-auth-unsigned
