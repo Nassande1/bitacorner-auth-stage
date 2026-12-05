@@ -1,0 +1,34 @@
+name: Bitacorner social Firestore emulator
+on:
+  push:
+    paths:
+      - 'social/bitacorner_online_social_foundation/**'
+      - '.github/workflows/social-firestore.yml'
+  pull_request:
+    paths:
+      - 'social/bitacorner_online_social_foundation/**'
+      - '.github/workflows/social-firestore.yml'
+  workflow_dispatch:
+jobs:
+  rules-emulator:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: social/bitacorner_online_social_foundation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Reassemble exact candidate sources
+        run: |
+          cat firebase/firestore.rules.part0 firebase/firestore.rules.part1 firebase/firestore.rules.part2 firebase/firestore.rules.part3 > firebase/firestore.rules
+          cat tests/firestore.rules.test.mjs.part0 tests/firestore.rules.test.mjs.part1 tests/firestore.rules.test.mjs.part2 > tests/firestore.rules.test.mjs
+      - run: npm install --no-audit --no-fund
+      - run: node --check tests/firestore.rules.test.mjs
+      - run: python3 -m unittest discover -s tests -v
+      - run: npx firebase emulators:exec --project demo-bitacorner-social-tests --only firestore --non-interactive "node --test tests/firestore.rules.test.mjs"
