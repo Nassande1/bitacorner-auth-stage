@@ -1,0 +1,13 @@
+{
+  'indexes': [
+    {
+      'collectionGroup': 'memberPresence',
+      'queryScope': 'COLLECTION',
+      'fields': [
+        { 'fieldPath': 'visible', 'order': 'ASCENDING' },
+        { 'fieldPath': 'joinedAt', 'order': 'DESCENDING' }
+      ]
+    }
+  ],
+  'fieldOverrides': []
+}

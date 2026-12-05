@@ -1,0 +1,61 @@
+// PROPOSED Firestore rules fragment — merge only after review into the active ruleset.
+// Do not deploy this file by itself, and do not replace existing rules with it.
+// Collection: memberPresence/{auth UID}
+match /memberPresence/{uid} {
+  function presenceSignedIn() {
+    return request.auth != null;
+  }
+
+  function presenceExactFields(data) {
+    return data.keys().hasAll(['displayName', 'joinedAt', 'visible', 'lastActiveAt'])
+      && data.keys().hasOnly(['displayName', 'joinedAt', 'visible', 'lastActiveAt']);
+  }
+
+  function presenceValidProfile(data) {
+    return presenceExactFields(data)
+      && data.displayName is string
+      && data.displayName.size() >= 1
+      && data.displayName.size() <= 40
+      && data.joinedAt is timestamp
+      && data.visible is bool
+      && data.lastActiveAt is timestamp;
+  }
+
+  // Direct reads expose only profiles whose owners opted into public visibility.
+  allow get: if presenceSignedIn()
+    && presenceValidProfile(resource.data)
+    && resource.data.visible == true;
+
+  // Public directory reads must explicitly query visible profiles and cap each page.
+  // Rules also evaluate resource.data.visible for every returned document.
+  allow list: if presenceSignedIn()
+    && request.query.limit != null
+    && request.query.limit <= 50
+    && presenceValidProfile(resource.data)
+    && resource.data.visible == true;
+
+  // The document ID must be the caller's Firebase Auth UID. All timestamps are
+  // server timestamps (request.time); hidden-by-default on first profile creation.
+  allow create: if presenceSignedIn()
+    && uid == request.auth.uid
+    && presenceValidProfile(request.resource.data)
+    && request.resource.data.visible == false
+    && request.resource.data.joinedAt == request.time
+    && request.resource.data.lastActiveAt == request.time;
+
+  // joinedAt is immutable. Only the owner may change their display label,
+  // visibility, or heartbeat. Any visibility/heartbeat transition must use server time.
+  allow update: if presenceSignedIn()
+    && uid == request.auth.uid
+    && presenceValidProfile(request.resource.data)
+    && request.resource.data.joinedAt == resource.data.joinedAt
+    && request.resource.data.diff(resource.data).affectedKeys()
+      .hasOnly(['displayName', 'visible', 'lastActiveAt'])
+    && (
+      !request.resource.data.diff(resource.data).affectedKeys().hasAny(['visible', 'lastActiveAt'])
+      || request.resource.data.lastActiveAt == request.time
+    );
+
+  // Presence/profile enrollment is opt-in and cannot be removed by another client.
+  allow delete: if false;
+}
