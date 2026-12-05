@@ -1,6 +1,6 @@
 {
-  'emulators': {
-    'firestore': { 'port': 8188 },
-    'ui': { 'enabled': false }
+  "emulators": {
+    "firestore": { "port": 8188 },
+    "ui": { "enabled": false }
   }
 }
