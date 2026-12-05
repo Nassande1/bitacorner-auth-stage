@@ -1,0 +1,57 @@
+ignedIn() && request.query.limit != null && request.query.limit <= 50
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if socialSignedIn() && validFriendRequest(request.resource.data)
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && !('respondedAt' in request.resource.data)
+        && exists(/databases/$(database)/documents/directoryProfiles/$(request.resource.data.toUid));
+      allow update: if socialSignedIn() && resource.data.toUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && validFriendRequest(request.resource.data)
+        && request.resource.data.fromUid == resource.data.fromUid
+        && request.resource.data.toUid == resource.data.toUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['accepted','declined']
+        && request.resource.data.respondedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','respondedAt']);
+      allow delete: if false;
+    }
+
+    // Existing consent-gated text-chat schema retained verbatim in its own collections.
+    function chatValidPair(participants) {
+      return participants is list && participants.size() == 2
+        && participants[0] is string && participants[1] is string
+        && participants[0].size() > 0 && participants[1].size() > 0 && participants[0] != participants[1];
+    }
+    function isChatMember(chatId) {
+      let chat = get(/databases/$(database)/documents/chats/$(chatId));
+      return socialSignedIn() && chat.data.participants is list && request.auth.uid in chat.data.participants;
+    }
+    match /chatRequests/{requestId} {
+      allow create: if socialSignedIn()
+        && request.resource.data.keys().hasAll(['fromUid','toUid','status','createdAt'])
+        && request.resource.data.keys().hasOnly(['fromUid','toUid','status','createdAt'])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string && request.resource.data.toUid.size() > 0
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time;
+      allow read: if socialSignedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow update: if socialSignedIn() && resource.data.toUid == request.auth.uid
+        && resource.data.status == 'pending' && request.resource.data.status == 'accepted'
+        && request.resource.data.keys().hasAll(['fromUid','toUid','status','createdAt','acceptedAt'])
+        && request.resource.data.keys().hasOnly(['fromUid','toUid','status','createdAt','acceptedAt'])
+        && request.resource.data.fromUid == resource.data.fromUid && request.resource.data.toUid == resource.data.toUid
+        && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.acceptedAt == request.time;
+      allow delete: if false;
+    }
+    match /chats/{chatId} {
+      allow create: if socialSignedIn()
+        && request.resource.data.keys().hasAll(['participants','createdBy','createdAt'])
+        && request.resource.data.keys().hasOnly(['participants','createdBy','createdAt'])
+        && chatValidPair(request.resource.data.participants)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.participants[0] == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/chatRequests/$(chatId)).data.status == 'accepted'
+        && get(/
