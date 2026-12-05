@@ -1,0 +1,83 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function validPair(participants) {
+      return participants is list
+        && participants.size() == 2
+        && participants[0] is string
+        && participants[1] is string
+        && participants[0].size() > 0
+        && participants[1].size() > 0
+        && participants[0] != participants[1];
+    }
+
+    function isChatMember(chatId) {
+      let chat = get(/databases/$(database)/documents/chats/$(chatId));
+      return signedIn()
+        && chat.data.participants is list
+        && request.auth.uid in chat.data.participants;
+    }
+
+    match /chatRequests/{requestId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['fromUid', 'toUid', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'status', 'createdAt'])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid.size() > 0
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+
+      allow read: if signedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+
+      // Only the addressed recipient may accept; request identity/participants stay immutable.
+      allow update: if signedIn()
+        && resource.data.toUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.keys().hasAll(['fromUid', 'toUid', 'status', 'createdAt', 'acceptedAt'])
+        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'status', 'createdAt', 'acceptedAt'])
+        && request.resource.data.fromUid == resource.data.fromUid
+        && request.resource.data.toUid == resource.data.toUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.acceptedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    match /chats/{chatId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['participants', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['participants', 'createdBy', 'createdAt'])
+        && validPair(request.resource.data.participants)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.participants[0] == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/chatRequests/$(chatId)).data.status == 'accepted'
+        && get(/databases/$(database)/documents/chatRequests/$(chatId)).data.fromUid == request.resource.data.participants[0]
+        && get(/databases/$(database)/documents/chatRequests/$(chatId)).data.toUid == request.resource.data.participants[1];
+
+      allow read: if signedIn() && request.auth.uid in resource.data.participants;
+      allow update, delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isChatMember(chatId);
+        allow create: if isChatMember(chatId)
+          && request.resource.data.keys().hasAll(['senderId', 'body', 'sentAt'])
+          && request.resource.data.keys().hasOnly(['senderId', 'body', 'sentAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.body is string
+          && request.resource.data.body.size() > 0
+          && request.resource.data.body.size() <= 2000
+          && request.resource.data.sentAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}
