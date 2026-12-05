@@ -1,0 +1,54 @@
+/* Responsive/accessibility layer for the full Bitacorner WebView UI. */
+:root {
+  --bc-safe-top: env(safe-area-inset-top, 0px);
+  --bc-safe-right: env(safe-area-inset-right, 0px);
+  --bc-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --bc-safe-left: env(safe-area-inset-left, 0px);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { width: 100%; min-width: 0; min-height: 100%; scroll-padding-block: 1rem; }
+body {
+  width: 100%; min-width: 0; min-height: 100vh; min-height: 100dvh;
+  overflow-x: hidden; padding-inline: max(0px, var(--bc-safe-left)) max(0px, var(--bc-safe-right));
+  overflow-wrap: anywhere;
+}
+img, video, canvas, iframe { max-width: 100%; }
+button, input, select, textarea, [role="button"] { max-width: 100%; }
+button, [role="button"] { min-height: 44px; touch-action: manipulation; }
+input, select, textarea { min-height: 44px; font-size: max(1rem, 16px); }
+:focus-visible { outline: 3px solid #1478e8; outline-offset: 2px; }
+.auth-card, .auth-panel, .auth-modal, .login-card, .login-panel, .login-modal,
+.signup-card, .signup-panel, .signup-modal, [role="dialog"] {
+  box-sizing: border-box; max-width: min(100% - 1.5rem, 34rem);
+  max-height: calc(100dvh - var(--bc-safe-top) - var(--bc-safe-bottom) - 1rem);
+  overflow: auto; overscroll-behavior: contain; margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2rem);
+}
+.bc-auth-hint {
+  box-sizing: border-box; width: min(100% - 1.5rem, 34rem); margin: 1rem auto;
+  padding: 1rem; border-radius: 0.75rem; line-height: 1.5; overflow-wrap: anywhere;
+  background: color-mix(in srgb, Canvas 92%, #1478e8 8%); color: CanvasText;
+}
+.bc-auth-hint[hidden] { display: none !important; }
+@media (max-width: 360px) {
+  .auth-card, .auth-panel, .auth-modal, .login-card, .login-panel, .login-modal,
+  .signup-card, .signup-panel, .signup-modal, [role="dialog"] { max-width: calc(100% - 1rem); padding: 1rem; }
+  button, [role="button"] { white-space: normal; }
+}
+@media (min-width: 600px) {
+  .auth-card, .auth-panel, .auth-modal, .login-card, .login-panel, .login-modal,
+  .signup-card, .signup-panel, .signup-modal, [role="dialog"] { max-width: min(100% - 3rem, 36rem); }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  html, body { min-height: 100%; }
+  .auth-card, .auth-panel, .auth-modal, .login-card, .login-panel, .login-modal,
+  .signup-card, .signup-panel, .signup-modal, [role="dialog"] {
+    max-height: calc(100dvh - var(--bc-safe-top) - var(--bc-safe-bottom) - .5rem);
+    overflow-y: auto; padding-block: .75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
