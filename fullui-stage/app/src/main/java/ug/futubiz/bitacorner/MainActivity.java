@@ -26,7 +26,7 @@ import androidx.credentials.exceptions.GetCredentialException;
 
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
-import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
+
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 import com.google.firebase.auth.AuthCredential;
@@ -192,7 +192,7 @@ public final class MainActivity extends Activity {
                         @Override public void onError(@NonNull GetCredentialException e) {
                             signInPending = false;
                             signInCancellation = null;
-                            sendPageState("error", "Google sign-in was canceled or could not complete.");
+                            sendPageState("error", "Google sign-in was canceled or isn't available on this device. Check internet and Google Play services, then try again.");
                         }
                     });
         } catch (RuntimeException ignored) {
@@ -220,7 +220,7 @@ public final class MainActivity extends Activity {
                     sendPageState("error", "Firebase could not verify this Google account. Check provider setup and try again.");
                 }
             });
-        } catch (GoogleIdTokenParsingException | RuntimeException ignored) {
+        } catch (RuntimeException ignored) {
             signInPending = false;
             sendPageState("error", "Google returned an invalid sign-in response.");
         }
