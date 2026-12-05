@@ -1,0 +1,55 @@
+base)/documents/directoryProfiles/$(uid)).data.handle == request.resource.data.handle
+             && getAfter(/databases/$(database)/documents/directoryProfiles/$(uid)).data.displayName == request.resource.data.displayName)
+          || (request.resource.data.discoverable == false
+             && !existsAfter(/databases/$(database)/documents/directoryProfiles/$(uid))));
+      allow delete: if false;
+    }
+    match /profileHandles/{handleKey} {
+      allow read: if false;
+      allow create: if socialSignedIn() && socialHandle(handleKey)
+        && request.resource.data.keys().hasAll(['uid','createdAt'])
+        && request.resource.data.keys().hasOnly(['uid','createdAt'])
+        && request.resource.data.uid == request.auth.uid && request.resource.data.createdAt == request.time
+        && !exists(/databases/$(database)/documents/profiles/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handleKey == handleKey;
+      allow update, delete: if false;
+    }
+    match /directoryProfiles/{uid} {
+      allow get: if socialSignedIn();
+      allow list: if socialSignedIn() && request.query.limit != null && request.query.limit <= 50;
+      allow create, update: if socialSignedIn() && request.auth.uid == uid
+        && validDirectory(request.resource.data) && request.resource.data.publishedAt == request.time
+        && existsAfter(/databases/$(database)/documents/profiles/$(uid))
+        && getAfter(/databases/$(database)/documents/profiles/$(uid)).data.discoverable == true
+        && getAfter(/databases/$(database)/documents/profiles/$(uid)).data.handle == request.resource.data.handle
+        && getAfter(/databases/$(database)/documents/profiles/$(uid)).data.displayName == request.resource.data.displayName;
+      allow delete: if socialSignedIn() && request.auth.uid == uid
+        && existsAfter(/databases/$(database)/documents/profiles/$(uid))
+        && getAfter(/databases/$(database)/documents/profiles/$(uid)).data.discoverable == false;
+    }
+
+    // Public user-authored timeline. Every page must be bounded; content edits and deletes are owner-only.
+    match /timelinePosts/{postId} {
+      allow get: if socialSignedIn() && resource.data.visibility == 'public';
+      allow list: if socialSignedIn() && request.query.limit != null && request.query.limit <= 50
+        && resource.data.visibility == 'public';
+      allow create: if socialSignedIn() && validTimelinePost(request.resource.data)
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
+        && timelineAuthorMatchesDirectory(request.auth.uid, request.resource.data);
+      allow update: if socialSignedIn() && resource.data.authorUid == request.auth.uid
+        && validTimelinePost(request.resource.data)
+        && request.resource.data.authorUid == resource.data.authorUid
+        && request.resource.data.authorHandle == resource.data.authorHandle
+        && request.resource.data.authorName == resource.data.authorName
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body','updatedAt']);
+      allow delete: if socialSignedIn() && resource.data.authorUid == request.auth.uid;
+    }
+
+    // Recipient-consented friend/contact requests; participants alone may read their requests.
+    match /friendRequests/{requestId} {
+      allow get: if socialSignedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow list: if socialS
