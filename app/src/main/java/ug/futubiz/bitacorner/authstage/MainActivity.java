@@ -32,9 +32,14 @@ import com.google.firebase.auth.GoogleAuthProvider;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class MainActivity extends Activity {
     private static final String TAG = "BitacornerAuthStage";
+    private static final String LOCAL_PAGE_URL = "https://appassets.androidplatform.net/assets/bitacorner.html";
     private WebView web;
     private FirebaseAuth auth;
     private CredentialManager credentialManager;
@@ -76,25 +81,27 @@ public final class MainActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if ("https".equals(uri.getScheme()) && "appassets.androidplatform.net".equals(uri.getHost())) return null;
-                return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", null,
-                        new ByteArrayInputStream(new byte[0]));
+                if (request.isForMainFrame() && "GET".equals(request.getMethod()) &&
+                        LOCAL_PAGE_URL.equals(uri.toString())) {
+                    try {
+                        InputStream html = getAssets().open("bitacorner-prototype.html");
+                        Map<String, String> headers = new HashMap<>();
+                        headers.put("X-Content-Type-Options", "nosniff");
+                        return new WebResourceResponse("text/html", "UTF-8", 200, "OK", headers, html);
+                    } catch (IOException e) {
+                        Log.e(TAG, "Unable to serve staged local UI", e);
+                    }
+                }
+                return blockedResponse();
             }
         });
         setContentView(web);
-        try {
-            java.io.InputStream in = getAssets().open("bitacorner-prototype.html");
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[8192]; int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            in.close();
-            web.loadDataWithBaseURL("https://appassets.androidplatform.net/assets/bitacorner.html",
-                    out.toString("UTF-8"), "text/html", "UTF-8", null);
-        } catch (Exception e) {
-            Log.e(TAG, "Unable to load staged local UI", e);
-            android.widget.TextView t = new android.widget.TextView(this);
-            t.setText("Could not load the isolated auth stage."); setContentView(t);
-        }
+        web.loadUrl(LOCAL_PAGE_URL);
+    }
+
+    private static WebResourceResponse blockedResponse() {
+        return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", null,
+                new ByteArrayInputStream(new byte[0]));
     }
 
     @Override protected void onDestroy() {
