@@ -1,0 +1,39 @@
+databases/$(database)/documents/chatRequests/$(chatId)).data.fromUid == request.resource.data.participants[0]
+        && get(/databases/$(database)/documents/chatRequests/$(chatId)).data.toUid == request.resource.data.participants[1];
+      allow read: if socialSignedIn() && request.auth.uid in resource.data.participants;
+      allow update, delete: if false;
+      match /messages/{messageId} {
+        allow read: if isChatMember(chatId);
+        allow create: if isChatMember(chatId)
+          && request.resource.data.keys().hasAll(['senderId','body','sentAt'])
+          && request.resource.data.keys().hasOnly(['senderId','body','sentAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.body is string && request.resource.data.body.size() > 0
+          && request.resource.data.body.size() <= 2000 && request.resource.data.sentAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // Existing minimal member presence contract retained in the same ruleset.
+    match /memberPresence/{uid} {
+      function presenceValid(data) {
+        return data.keys().hasAll(['displayName','joinedAt','visible','lastActiveAt'])
+          && data.keys().hasOnly(['displayName','joinedAt','visible','lastActiveAt'])
+          && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+          && data.joinedAt is timestamp && data.visible is bool && data.lastActiveAt is timestamp;
+      }
+      allow get: if socialSignedIn() && presenceValid(resource.data) && resource.data.visible == true;
+      allow list: if socialSignedIn() && request.query.limit != null && request.query.limit <= 50
+        && presenceValid(resource.data) && resource.data.visible == true;
+      allow create: if socialSignedIn() && uid == request.auth.uid && presenceValid(request.resource.data)
+        && request.resource.data.visible == false && request.resource.data.joinedAt == request.time
+        && request.resource.data.lastActiveAt == request.time;
+      allow update: if socialSignedIn() && uid == request.auth.uid && presenceValid(request.resource.data)
+        && request.resource.data.joinedAt == resource.data.joinedAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','visible','lastActiveAt'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['visible','lastActiveAt'])
+          || request.resource.data.lastActiveAt == request.time);
+      allow delete: if false;
+    }
+  }
+}
