@@ -5,7 +5,7 @@ android {
     compileSdk 35
     buildToolsVersion '35.0.0'
     defaultConfig {
-        applicationId 'ug.futubiz.bitacorner.fulluiauthtest'
+        applicationId 'ug.futubiz.bitacorner.profiletest'
         minSdk 26
         targetSdk 35
         versionCode 1
