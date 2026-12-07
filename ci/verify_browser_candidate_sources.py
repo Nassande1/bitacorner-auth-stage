@@ -7,19 +7,31 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_UI = "be97db17b36f1e16fef5edc75846ba847179a068014a418ef7138a657ffd33e8"
-EXPECTED_JAVA = "573dd8cfcdaffc6a3dd1110ee0466eef79277a752150f30598566220fa074e86"
+EXPECTED_JAVA = "7c5633c0672682c3c0f302fa097891275776bbce10c0b337ba5df3f7fb167f4a"
 workflow = (ROOT / ".github/workflows/profile-candidate.yml").read_text(encoding="utf-8")
 if "python3 ci/restore_candidate_sources.py" in workflow or "python3 ci/restore_ui_asset.py" in workflow:
     raise SystemExit("FAIL: workflow invokes a source restorer")
 if "ci/verify_browser_candidate_sources.py" not in workflow or "ci/materialize_browser_asset.py" not in workflow:
     raise SystemExit("FAIL: workflow lacks safe candidate checks")
+if "ci/test_active_activity_completion_regression.py" not in workflow:
+    raise SystemExit("FAIL: workflow lacks the Activity-recreation auth regression")
 for name in ("restore_candidate_sources.py", "restore_ui_asset.py"):
     legacy = (ROOT / "ci" / name).read_text(encoding="utf-8")
     if "FAIL CLOSED" not in legacy or "write_bytes(" in legacy:
         raise SystemExit(f"FAIL: legacy restorer is not disabled: {name}")
 main = ROOT / "app/src/main/java/ug/futubiz/bitacorner/MainActivity.java"
-if sha256(main.read_bytes()).hexdigest() != EXPECTED_JAVA:
+main_bytes = main.read_bytes()
+if sha256(main_bytes).hexdigest() != EXPECTED_JAVA:
     raise SystemExit("FAIL: browser-auth MainActivity hash mismatch")
+java_parts = sorted((ROOT / "ci/browser_java_chunks").glob("main_activity.part*"))
+if not java_parts or [p.name for p in java_parts] != [f"main_activity.part{i:02d}" for i in range(len(java_parts))]:
+    raise SystemExit("FAIL: pinned MainActivity chunks missing or out of order")
+try:
+    java_source = base64.b64decode("".join(p.read_text(encoding="ascii").strip() for p in java_parts), validate=True)
+except Exception as exc:
+    raise SystemExit(f"FAIL: MainActivity source chunks invalid ({type(exc).__name__})")
+if sha256(java_source).hexdigest() != EXPECTED_JAVA or java_source != main_bytes:
+    raise SystemExit("FAIL: encoded MainActivity chunks do not match the pinned checked-in source")
 parts = sorted((ROOT / "ci/browser_ui_chunks").glob("ui.part*"))
 if not parts or [p.name for p in parts] != [f"ui.part{i:02d}" for i in range(len(parts))]:
     raise SystemExit("FAIL: browser UI source chunks missing or out of order")

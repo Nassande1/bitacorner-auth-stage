@@ -5,7 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED = "573dd8cfcdaffc6a3dd1110ee0466eef79277a752150f30598566220fa074e86"
+EXPECTED = "7c5633c0672682c3c0f302fa097891275776bbce10c0b337ba5df3f7fb167f4a"
 chunk_dir = ROOT / "ci/browser_java_chunks"
 parts = sorted(chunk_dir.glob("main_activity.part*"))
 if not parts or [p.name for p in parts] != [f"main_activity.part{i:02d}" for i in range(len(parts))]:
