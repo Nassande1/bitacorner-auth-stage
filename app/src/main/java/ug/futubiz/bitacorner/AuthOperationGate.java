@@ -17,6 +17,11 @@ final class AuthOperationGate {
         return active && operation == generation;
     }
 
+    /** Existing operation id lets a recreated Activity reattach to Firebase's pending OAuth task. */
+    synchronized long currentOperation() {
+        return active ? generation : -1L;
+    }
+
     synchronized boolean startFirebaseMutation(long operation) {
         if (!active || operation != generation || firebaseMutationPending) return false;
         firebaseMutationPending = true;

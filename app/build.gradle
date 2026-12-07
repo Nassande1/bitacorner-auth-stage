@@ -28,6 +28,12 @@ android {
         }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // Use the verified CI-generated asset; never overlay or rewrite app/src/main/assets.
+    sourceSets {
+        main {
+            assets.srcDirs = ["$buildDir/generated/browserAuthAssets"]
+        }
+    }
 }
 
 dependencies {
