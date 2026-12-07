@@ -1,1 +1,1 @@
-retry after generated asset path corrections
+retry with exact source compatibility patch
