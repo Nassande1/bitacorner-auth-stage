@@ -14,7 +14,9 @@ import com.google.firebase.firestore.Source;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 
 /** Limited authenticated feed bridge. No UID, path, query, or author data comes from JS. */
@@ -22,14 +24,15 @@ final class BitacornerPostsBridge {
     interface TrustedPage { boolean isActive(); }
 
     private static final int MAX_POSTS = 50;
-    private static final int MAX_BODY_CODEPOINTS = 280;
+    private static final int MAX_TEXT_CODEPOINTS = 280;
+    private static final int MAX_DISPLAY_NAME_LENGTH = 100;
+
     private final FirebaseAuth auth;
     private final FirebaseFirestore firestore;
     private final WebView web;
     private final TrustedPage trustedPage;
 
-    BitacornerPostsBridge(FirebaseAuth auth, FirebaseFirestore firestore,
-                          WebView web, TrustedPage trustedPage) {
+    BitacornerPostsBridge(FirebaseAuth auth, FirebaseFirestore firestore, WebView web, TrustedPage trustedPage) {
         this.auth = auth;
         this.firestore = firestore;
         this.web = web;
@@ -59,7 +62,9 @@ final class BitacornerPostsBridge {
                         }
                         JSONObject item = new JSONObject();
                         try {
-                            item.put("body", (String) data.get("body"));
+                            item.put("authorId", (String) data.get("authorId"));
+                            item.put("authorDisplayName", (String) data.get("authorDisplayName"));
+                            item.put("text", (String) data.get("text"));
                             item.put("createdAtMillis", ((Timestamp) data.get("createdAt")).toDate().getTime());
                         } catch (org.json.JSONException impossible) {
                             emit(uid, "error", "Posts could not be displayed.", null);
@@ -74,7 +79,7 @@ final class BitacornerPostsBridge {
                 });
     }
 
-    public void createPost(String body) {
+    public void createPost(String textFromPage) {
         final FirebaseUser user = ownerForCall();
         if (user == null) return;
         if (!PostsReleaseGate.isEnabled()) {
@@ -82,15 +87,21 @@ final class BitacornerPostsBridge {
             return;
         }
         final String uid = user.getUid();
-        final String text = body == null ? "" : body.trim();
+        final String text = textFromPage == null ? "" : textFromPage.trim();
+        final String displayName = user.getDisplayName();
         int length = text.codePointCount(0, text.length());
-        if (length < 1 || length > MAX_BODY_CODEPOINTS) {
+        if (length < 1 || length > MAX_TEXT_CODEPOINTS) {
             emit(uid, "invalid_input", "A post must contain 1–280 characters.", null);
             return;
         }
+        if (displayName == null || displayName.trim().isEmpty() || displayName.length() > MAX_DISPLAY_NAME_LENGTH) {
+            emit(uid, "invalid_profile", "Your signed-in display name is unavailable or invalid; the post was not created.", null);
+            return;
+        }
         Map<String, Object> post = new HashMap<>();
-        post.put("authorUid", uid);
-        post.put("body", text);
+        post.put("authorId", uid);
+        post.put("authorDisplayName", displayName);
+        post.put("text", text);
         post.put("createdAt", FieldValue.serverTimestamp());
         firestore.collection("posts").add(post)
                 .addOnSuccessListener(reference -> {
@@ -117,15 +128,19 @@ final class BitacornerPostsBridge {
         return current != null && uid.equals(current.getUid());
     }
 
-    private static boolean validPost(Map<String, Object> data) {
-        if (data == null || data.size() != 3 || !data.containsKey("authorUid") ||
-                !data.containsKey("body") || !data.containsKey("createdAt")) return false;
-        Object author = data.get("authorUid");
-        Object body = data.get("body");
+    static boolean validPost(Map<String, Object> data) {
+        if (data == null || data.size() != 4 || !data.keySet().equals(new HashSet<>(Arrays.asList(
+                "authorId", "authorDisplayName", "text", "createdAt")))) return false;
+        Object authorId = data.get("authorId");
+        Object displayName = data.get("authorDisplayName");
+        Object text = data.get("text");
         Object createdAt = data.get("createdAt");
-        if (!(author instanceof String) || ((String) author).isEmpty() || !(body instanceof String) || !(createdAt instanceof Timestamp)) return false;
-        int length = ((String) body).codePointCount(0, ((String) body).length());
-        return length > 0 && length <= MAX_BODY_CODEPOINTS;
+        if (!(authorId instanceof String) || ((String) authorId).isEmpty()
+                || !(displayName instanceof String) || ((String) displayName).trim().isEmpty()
+                || ((String) displayName).length() > MAX_DISPLAY_NAME_LENGTH
+                || !(text instanceof String) || !(createdAt instanceof Timestamp)) return false;
+        int length = ((String) text).codePointCount(0, ((String) text).length());
+        return length > 0 && length <= MAX_TEXT_CODEPOINTS;
     }
 
     private void emit(String uid, String status, String message, JSONArray posts) {
