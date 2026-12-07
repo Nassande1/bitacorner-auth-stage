@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-const html = fs.readFileSync(path.join(__dirname, '../app/src/main/assets/bitacorner-prototype.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '../app/build/generated/browserAuthAssets/bitacorner-prototype.html'), 'utf8');
 const profileStart = html.indexOf("(() => {\n  'use strict';\n  const root = window;\n  // Keep closed until backend rules and end-to-end privacy/access checks pass.");
 const profileEndMarker = '  root.bitacornerOriginalRenderAccount = previousRender;\n})();';
 const profileEnd = html.indexOf(profileEndMarker, profileStart);
