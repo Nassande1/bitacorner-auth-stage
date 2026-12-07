@@ -13,8 +13,13 @@ if "python3 ci/restore_candidate_sources.py" in workflow or "python3 ci/restore_
     raise SystemExit("FAIL: workflow invokes a source restorer")
 if "ci/verify_browser_candidate_sources.py" not in workflow or "ci/materialize_browser_asset.py" not in workflow:
     raise SystemExit("FAIL: workflow lacks safe candidate checks")
+if "ci/test_auth_operation_gate_regressions.py" not in workflow:
+    raise SystemExit("FAIL: workflow lacks serialized-auth race regression checks")
 if "ci/test_active_activity_completion_regression.py" not in workflow:
     raise SystemExit("FAIL: workflow lacks the Activity-recreation auth regression")
+if ("ci/AuthRaceGateSmoke.java" not in workflow or "javac -d" not in workflow
+        or "AuthOperationGate.java" not in workflow or "AuthResumePolicy.java" not in workflow):
+    raise SystemExit("FAIL: workflow lacks the dependency-free Java auth-gate smoke test")
 for name in ("restore_candidate_sources.py", "restore_ui_asset.py"):
     legacy = (ROOT / "ci" / name).read_text(encoding="utf-8")
     if "FAIL CLOSED" not in legacy or "write_bytes(" in legacy:
