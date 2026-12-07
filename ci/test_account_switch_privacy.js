@@ -7,17 +7,19 @@ const html = fs.readFileSync(
   path.join(__dirname, '../app/build/generated/browserAuthAssets/bitacorner-prototype.html'),
   'utf8'
 );
-const profileStart = html.indexOf("(() => {\n 'use strict';\n const root = window;\n // Keep closed until backend rules and end-to-end privacy/access checks pass.");
-const profileEndMarker = ' root.bitacornerOriginalRenderAccount = previousRender;\n})();';
-const profileEnd = html.indexOf(profileEndMarker, profileStart);
+const profileEndAnchor = html.indexOf('root.bitacornerOriginalRenderAccount = previousRender;');
+assert.ok(profileEndAnchor >= 0, 'profile adapter close hook is present');
+const profileStart = html.lastIndexOf('(() => {', profileEndAnchor);
+const profileEnd = html.indexOf('})();', profileEndAnchor);
 assert.ok(profileStart >= 0 && profileEnd > profileStart, 'profile adapter is present');
-const profileAdapter = html.slice(profileStart, profileEnd + profileEndMarker.length);
+const profileAdapter = html.slice(profileStart, profileEnd + '})();'.length);
 
-const overlayStart = html.indexOf("(() => {\n 'use strict';\n\n const app = document.querySelector('.app');");
-const overlayEndMarker = '\n})();';
-const overlayEnd = html.indexOf(overlayEndMarker, overlayStart);
+const overlayAnchor = html.indexOf("const app = document.querySelector('.app');");
+assert.ok(overlayAnchor >= 0, 'fail-closed app overlay anchor is present');
+const overlayStart = html.lastIndexOf('(() => {', overlayAnchor);
+const overlayEnd = html.indexOf('})();', overlayAnchor);
 assert.ok(overlayStart >= 0 && overlayEnd > overlayStart, 'fail-closed app overlay is present');
-const overlayAdapter = html.slice(overlayStart, overlayEnd + overlayEndMarker.length);
+const overlayAdapter = html.slice(overlayStart, overlayEnd + '})();'.length);
 
 const values = new Map([
   ['bc_name', 'Account One'],
