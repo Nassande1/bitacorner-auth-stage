@@ -5,7 +5,7 @@ android {
     compileSdk 35
     buildToolsVersion '35.0.0'
     defaultConfig {
-        applicationId 'ug.futubiz.bitacorner.fulluiauthtest'
+        applicationId 'ug.futubiz.bitacorner.profiletest'
         minSdk 26
         targetSdk 35
         versionCode 1
@@ -28,6 +28,12 @@ android {
         }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // Use the verified CI-generated asset; never overlay or rewrite app/src/main/assets.
+    sourceSets {
+        main {
+            assets.srcDirs = ["$buildDir/generated/browserAuthAssets"]
+        }
+    }
 }
 
 dependencies {
