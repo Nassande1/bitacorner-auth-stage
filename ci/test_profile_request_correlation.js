@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const html = fs.readFileSync(path.join(__dirname, '../app/src/main/assets/bitacorner-prototype.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '../app/build/generated/browserAuthAssets/bitacorner-prototype.html'), 'utf8');
 const start = html.indexOf("(() => {\n  'use strict';\n  const root = window;\n  // Keep closed until backend rules and end-to-end privacy/access checks pass.");
 const endMarker = '  root.bitacornerOriginalRenderAccount = previousRender;\n})();';
 const end = html.indexOf(endMarker, start);
