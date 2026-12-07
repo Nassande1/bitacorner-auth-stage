@@ -2,4 +2,4 @@ isolated-browser-oauth-racefix
 main_activity_sha256=7c5633c0672682c3c0f302fa097891275776bbce10c0b337ba5df3f7fb167f4a
 ui_sha256=be97db17b36f1e16fef5edc75846ba847179a068014a418ef7138a657ffd33e8
 scope=private-test-branch-only
-trigger_nonce=post-merge-racefix-retry
+trigger_nonce=browser-ui-retrigger-20261207-2245
