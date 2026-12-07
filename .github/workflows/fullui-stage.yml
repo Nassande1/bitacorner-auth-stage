@@ -30,6 +30,17 @@ jobs:
       - name: Check full-UI auth integration and WebView boundary
         working-directory: fullui-stage
         run: python3 ci/check_auth_stage.py
+      - name: Prepare isolated test application and Firebase settings
+        working-directory: fullui-stage
+        env:
+          FIREBASE_CONFIG_B64: ${{ secrets.BITACORNER_TEST_FIREBASE_JSON_B64 }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$FIREBASE_CONFIG_B64"
+          printf '%s' "$FIREBASE_CONFIG_B64" | base64 --decode > "$RUNNER_TEMP/bitacorner-test-firebase.json"
+          python3 ci/prepare_test_identity.py "$RUNNER_TEMP/bitacorner-test-firebase.json" app/src/main/res/values/auth_config.xml app/build.gradle
+          rm -f "$RUNNER_TEMP/bitacorner-test-firebase.json"
       - name: Restore release keystore
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -52,7 +63,11 @@ jobs:
           "$APKSIGNER" verify --verbose fullui-stage/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: bitacorner-full-ui-signed-release-apk
+          name: bitacorner-full-ui-isolated-signin-test
           path: fullui-stage/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Remove private build materials
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/bitacorner-test-firebase.json" "$RUNNER_TEMP/bitacorner-release.p12" fullui-stage/app/src/main/res/values/auth_config.xml
