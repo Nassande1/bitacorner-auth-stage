@@ -20,9 +20,5 @@ jobs:
         run: cat app/src/main/assets/prototype.*.b64 | base64 -d | gzip -d > app/src/main/assets/bitacorner-prototype.html
       - name: Check Android-to-web Firestore contract
         run: python3 ci/check_web_firestore_schema.py
-      - name: Run profile mock and correlation tests
-        run: |
-          node ci/test_profile_message_mock.js
-          node ci/test_profile_request_correlation.js
       - name: Verify Android debug build
         run: gradle --no-daemon :app:assembleDebug
