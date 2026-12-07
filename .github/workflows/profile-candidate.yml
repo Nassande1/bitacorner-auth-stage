@@ -53,7 +53,7 @@ jobs:
 
       - name: Validate and provision isolated Firebase configuration
         env:
-          BITACORNER_TEST_FIREBASE_JSON_B64: ${{ secrets.BITACORNER_TEST_FIREBASE_JSON_B64 }}
+          BITACORNER_TEST_FIREBASE_JSON_B64: ${{ secrets.BITACORNER_PROFILETEST_JSON_B64 }}
         run: python3 ci/prepare_profiletest_ci.py
 
       - name: Build unsigned debug APK and unit tests
