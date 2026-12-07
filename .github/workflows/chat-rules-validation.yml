@@ -1,0 +1,27 @@
+name: Isolated chat security rules validation
+on:
+  push:
+    branches: [ci/chat-rules-validation-20261207]
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Unpack isolated local candidate
+        run: |
+          mkdir -p candidate
+          echo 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 | base64 -d | tar xz -C candidate
+      - name: Install dependencies
+        working-directory: candidate
+        run: npm install --no-audit --no-fund
+      - name: Run Firestore emulator security tests
+        working-directory: candidate
+        run: npm run test:rules
