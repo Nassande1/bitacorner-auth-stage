@@ -3,23 +3,30 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-const html = fs.readFileSync(path.join(__dirname, '../app/src/main/assets/bitacorner-prototype.html'), 'utf8');
-const profileStart = html.indexOf("(() => {\n  'use strict';\n  const root = window;\n  // Keep closed until backend rules and end-to-end privacy/access checks pass.");
-const profileEndMarker = '  root.bitacornerOriginalRenderAccount = previousRender;\n})();';
+const html = fs.readFileSync(
+  path.join(__dirname, '../app/build/generated/browserAuthAssets/bitacorner-prototype.html'),
+  'utf8'
+);
+const profileStart = html.indexOf("(() => {\n 'use strict';\n const root = window;\n // Keep closed until backend rules and end-to-end privacy/access checks pass.");
+const profileEndMarker = ' root.bitacornerOriginalRenderAccount = previousRender;\n})();';
 const profileEnd = html.indexOf(profileEndMarker, profileStart);
 assert.ok(profileStart >= 0 && profileEnd > profileStart, 'profile adapter is present');
 const profileAdapter = html.slice(profileStart, profileEnd + profileEndMarker.length);
 
-const overlayStart = html.indexOf("(() => {\n  'use strict';\n\n  const app = document.querySelector('.app');");
+const overlayStart = html.indexOf("(() => {\n 'use strict';\n\n const app = document.querySelector('.app');");
 const overlayEndMarker = '\n})();';
 const overlayEnd = html.indexOf(overlayEndMarker, overlayStart);
 assert.ok(overlayStart >= 0 && overlayEnd > overlayStart, 'fail-closed app overlay is present');
 const overlayAdapter = html.slice(overlayStart, overlayEnd + overlayEndMarker.length);
 
 const values = new Map([
-  ['bc_name', 'Account One'], ['bc_username', 'one'], ['bc_bio', 'private account one bio'],
-  ['bc_posts', 'account one posts'], ['bc_followed', '["one-follow"]'],
-  ['bc_available', 'false'], ['theme', 'dark']
+  ['bc_name', 'Account One'],
+  ['bc_username', 'one'],
+  ['bc_bio', 'private account one bio'],
+  ['bc_posts', 'account one posts'],
+  ['bc_followed', '["one-follow"]'],
+  ['bc_available', 'false'],
+  ['theme', 'dark']
 ]);
 const localStorage = {
   removeItem(key) { values.delete(key); },
@@ -33,10 +40,12 @@ const activeAccountTab = {
 };
 const content = { innerHTML: '', setAttribute() {} };
 const hidden = new Set();
-const login = { classList: {
-  toggle(name, on) { if (on) hidden.add(name); else hidden.delete(name); },
-  contains(name) { return hidden.has(name); }
-} };
+const login = {
+  classList: {
+    toggle(name, on) { if (on) hidden.add(name); else hidden.delete(name); },
+    contains(name) { return hidden.has(name); }
+  }
+};
 const app = { inert: false, setAttribute(name, value) { this[name] = value; } };
 const searchInput = { value: '', placeholder: '', setAttribute() {} };
 const searchWrap = { style: {} };
@@ -49,7 +58,10 @@ const document = {
   },
   querySelectorAll(sel) { return sel === '.tab' ? [activeAccountTab] : []; },
   getElementById(id) {
-    return id === 'content' ? content : id === 'login-screen' ? login : id === 'search' ? searchInput : null;
+    if (id === 'content') return content;
+    if (id === 'login-screen') return login;
+    if (id === 'search') return searchInput;
+    return null;
   },
   addEventListener() {},
   createElement() { return { textContent: '' }; },
@@ -58,8 +70,13 @@ const document = {
 let requestIds = [];
 const window = {
   localStorage,
-  BitacornerProfile: { readProfile(id) { requestIds.push(id); }, saveProfile() {} },
-  toast() {}, avatar() { return '<span></span>'; }, closeModal() {},
+  BitacornerProfile: {
+    readProfile(id) { requestIds.push(id); },
+    saveProfile() {}
+  },
+  toast() {},
+  avatar() { return '<span></span>'; },
+  closeModal() {},
   scrollTo() {}
 };
 window.window = window;
@@ -68,14 +85,13 @@ const context = { window, document, followed, console, setTimeout, clearTimeout 
 vm.runInNewContext(profileAdapter, context, { timeout: 1000 });
 vm.runInNewContext(overlayAdapter, context, { timeout: 1000 });
 
-const accountKeys = ['bc_name','bc_username','bc_bio','bc_posts','bc_followed','bc_available'];
+const accountKeys = ['bc_name', 'bc_username', 'bc_bio', 'bc_posts', 'bc_followed', 'bc_available'];
 const assertAccountKeysCleared = label => {
   for (const key of accountKeys) assert.equal(values.has(key), false, `${label}: ${key} is purged`);
   assert.equal(values.get('theme'), 'dark', `${label}: unrelated theme preference is preserved`);
 };
 assertAccountKeysCleared('startup');
 assert.deepEqual(Array.from(context.followed), [], 'startup clears shell-loaded in-memory follow state');
-
 window.bitacornerNativeAuthState('signed_in');
 assert.equal(window.bcSafeOverlayState.authenticated, true, 'explicit Firebase success alone unlocks the app');
 assert.equal(app.inert, false, 'app is interactive after verified sign-in');
