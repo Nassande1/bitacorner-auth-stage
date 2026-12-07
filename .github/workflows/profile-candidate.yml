@@ -5,11 +5,7 @@ on:
     branches:
       - ci/browser-oauth-private-20261207
     paths:
-      - 'app/**'
-      - 'ci/**'
-      - build.gradle
-      - settings.gradle
-      - gradle.properties
+      - ci/browser-oauth-build.trigger
 
 permissions:
   contents: read
