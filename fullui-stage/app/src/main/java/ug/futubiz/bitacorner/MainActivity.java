@@ -1,7 +1,10 @@
 package ug.futubiz.bitacorner;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
 import android.net.Uri;
+import android.provider.Settings;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.Handler;
@@ -23,6 +26,7 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.ClearCredentialException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.NoCredentialException;
 
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
@@ -195,7 +199,12 @@ public final class MainActivity extends Activity {
                             clearCancellation(cancellation);
                             if (AUTH_GATE.finishBeforeFirebaseMutation(operation)) {
                                 clearOperation(operation);
-                                sendPageState("error", "Google sign-in was canceled or could not complete.");
+                                if (GoogleAccountSetupPolicy.shouldOfferSystemAccountSetup(e.getClass())) {
+                                    sendPageState("error", "No usable Google sign-in option was available. Add an account in Google system settings, then try again.");
+                                    showGoogleAccountSetupPrompt();
+                                } else {
+                                    sendPageState("error", "Google sign-in was canceled or could not complete.");
+                                }
                             }
                         }
                     });
@@ -254,6 +263,27 @@ public final class MainActivity extends Activity {
 
     private void clearOperation(long operation) {
         if (signInOperation == operation) signInOperation = -1L;
+    }
+
+    private void showGoogleAccountSetupPrompt() {
+        if (isFinishing() || isDestroyed()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Google account setup")
+                .setMessage(GoogleAccountSetupPolicy.guidanceMessage())
+                .setCancelable(false)
+                .setNegativeButton("Not now", (dialog, which) ->
+                        sendPageState("error", "Sign-in was not completed. You can try again when ready."))
+                .setPositiveButton("Open Google settings", (dialog, which) -> {
+                    Intent addGoogleAccount = new Intent(Settings.ACTION_ADD_ACCOUNT);
+                    addGoogleAccount.putExtra(Settings.EXTRA_ACCOUNT_TYPES,
+                            new String[]{GoogleAccountSetupPolicy.GOOGLE_ACCOUNT_TYPE});
+                    try {
+                        startActivity(addGoogleAccount);
+                    } catch (RuntimeException unavailable) {
+                        sendPageState("error", "Google account settings could not be opened on this device.");
+                    }
+                })
+                .show();
     }
 
     private void signOut() {
