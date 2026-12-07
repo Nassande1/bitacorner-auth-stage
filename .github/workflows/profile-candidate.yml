@@ -55,10 +55,19 @@ jobs:
       - name: Run browser auth and privacy checks
         run: |
           python3 ci/check_auth_stage.py
+          python3 ci/test_auth_operation_gate_regressions.py
+          python3 ci/test_active_activity_completion_regression.py
           python3 ci/check_private_profile_candidate.py
           node ci/test_profile_message_mock.js
           node ci/test_profile_request_correlation.js
           python3 ci/test_firebase_config_provisioning.py
+
+      - name: Run dependency-free auth gate smoke
+        run: |
+          test_build_dir="$(mktemp -d)"
+          trap 'rm -rf "$test_build_dir"' EXIT
+          javac -d "$test_build_dir" app/src/main/java/ug/futubiz/bitacorner/AuthOperationGate.java app/src/main/java/ug/futubiz/bitacorner/AuthResumePolicy.java ci/AuthRaceGateSmoke.java
+          java -cp "$test_build_dir" ug.futubiz.bitacorner.AuthRaceGateSmoke
 
       - name: Provision isolated test Firebase config
         env:

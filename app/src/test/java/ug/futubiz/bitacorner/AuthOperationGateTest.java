@@ -12,6 +12,7 @@ public final class AuthOperationGateTest {
 
         gate.invalidate();
         assertTrue(gate.isFirebaseMutationPending());
+        assertEquals(-1L, gate.currentOperation());
         assertEquals(-1L, gate.begin());
         assertFalse(gate.finishFirebaseMutation(first));
         assertFalse(gate.isFirebaseMutationPending());
@@ -19,6 +20,26 @@ public final class AuthOperationGateTest {
         long second = gate.begin();
         assertTrue(second > first);
         assertTrue(gate.isCurrent(second));
+    }
+
+    @Test public void recreatedActivityCannotReattachInvalidatedPendingResult() {
+        AuthOperationGate processGate = new AuthOperationGate();
+        long oauth = processGate.begin();
+        assertTrue(processGate.startFirebaseMutation(oauth));
+
+        // Sign-out invalidates this process-wide operation before a recreated Activity resumes.
+        processGate.invalidate();
+        long operationSeenByRecreatedActivity = processGate.currentOperation();
+        if (operationSeenByRecreatedActivity < 0L) {
+            operationSeenByRecreatedActivity = processGate.begin();
+        }
+        assertEquals(-1L, operationSeenByRecreatedActivity);
+        assertTrue(processGate.isFirebaseMutationPending());
+        assertFalse(processGate.finishFirebaseMutation(oauth));
+
+        long replacement = processGate.begin();
+        assertTrue(replacement > oauth);
+        assertTrue(processGate.isCurrent(replacement));
     }
 
     @Test public void staleCredentialCallbackCannotClearNewOperation() {
@@ -47,6 +68,40 @@ public final class AuthOperationGateTest {
         assertFalse(gate.isCurrent(replacement));
     }
 
+    @Test public void duplicateCallbacksCannotConsumeOrInvalidateNewOperation() {
+        AuthOperationGate gate = new AuthOperationGate();
+        long first = gate.begin();
+        assertTrue(gate.startFirebaseMutation(first));
+        assertTrue(gate.finishFirebaseMutation(first));
+        assertFalse(gate.finishFirebaseMutation(first)); // duplicate completion
+
+        long second = gate.begin();
+        assertTrue(second > first);
+        assertTrue(gate.startFirebaseMutation(second));
+        assertFalse(gate.finishFirebaseMutation(first)); // delayed duplicate from prior task
+        assertTrue(gate.isCurrent(second));
+        assertTrue(gate.isFirebaseMutationPending());
+        assertTrue(gate.finishFirebaseMutation(second));
+    }
+
+    @Test public void canceledFirebaseTaskReleasesOnlyItsCurrentOperationForRetry() {
+        AuthOperationGate gate = new AuthOperationGate();
+        long canceled = gate.begin();
+        assertTrue(gate.startFirebaseMutation(canceled));
+
+        // Gate handles task ownership, not success; a current canceled task is still consumed.
+        assertTrue(gate.finishFirebaseMutation(canceled));
+        assertFalse(gate.isFirebaseMutationPending());
+        long retry = gate.begin();
+        assertTrue(retry > canceled);
+        assertTrue(gate.startFirebaseMutation(retry));
+
+        // A late duplicate/canceled callback cannot authorize changes to the retry session.
+        assertFalse(gate.finishFirebaseMutation(canceled));
+        assertTrue(gate.isCurrent(retry));
+        assertTrue(gate.isFirebaseMutationPending());
+    }
+
     @Test public void duplicateSignInIsRejectedUntilFirebaseTaskCompletes() {
         AuthOperationGate gate = new AuthOperationGate();
         long operation = gate.begin();
@@ -56,4 +111,33 @@ public final class AuthOperationGateTest {
         assertTrue(gate.finishFirebaseMutation(operation));
         assertTrue(gate.begin() > operation);
     }
+
+    @Test public void staleCompletionKeepsBarrierUntilCallerSignsOut() {
+        AuthOperationGate gate = new AuthOperationGate();
+        long old = gate.begin();
+        assertTrue(gate.startFirebaseMutation(old));
+        gate.invalidate(); // explicit sign-out while Firebase's SDK task is still running
+
+        assertEquals(AuthOperationGate.Completion.STALE, gate.completionFor(old));
+        assertTrue(gate.isFirebaseMutationPending());
+        assertEquals(-1L, gate.begin()); // cannot race stale SDK cleanup
+        assertTrue(gate.releaseFirebaseMutation(old)); // caller signs out before this release
+        assertEquals(AuthOperationGate.Completion.NOT_OWNED, gate.completionFor(old)); // duplicate ignored
+
+        long replacement = gate.begin();
+        assertTrue(replacement > old);
+        assertTrue(gate.startFirebaseMutation(replacement));
+    }
+
+    @Test public void liveCompletionAlsoRemainsSerializedUntilValidationFinishes() {
+        AuthOperationGate gate = new AuthOperationGate();
+        long current = gate.begin();
+        assertTrue(gate.startFirebaseMutation(current));
+
+        assertEquals(AuthOperationGate.Completion.CURRENT, gate.completionFor(current));
+        assertEquals(-1L, gate.begin());
+        assertTrue(gate.releaseFirebaseMutation(current));
+        assertEquals(AuthOperationGate.Completion.NOT_OWNED, gate.completionFor(current));
+    }
+
 }
