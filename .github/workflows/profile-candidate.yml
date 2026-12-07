@@ -31,7 +31,7 @@ jobs:
         run: python3 ci/verify_browser_candidate_sources.py
 
       - name: Materialize verified UI in build output only
-        run: python3 ci/materialize_browser_asset.py
+        run: python3 ci/materialize_browser_asset.py && test -s app/build/generated/browserAuthAssets/bitacorner-prototype.html
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
