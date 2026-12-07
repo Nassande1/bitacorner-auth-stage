@@ -22,8 +22,11 @@ jobs:
       - name: Check out isolated browser candidate
         uses: actions/checkout@v4
 
-      # Deliberately verify checked-in source in place. Do not run the legacy
-      # restore_candidate_sources.py: its old chunks contain pre-browser code.
+      # The bounded payload is SHA-pinned and refuses to overwrite any other source.
+      # Never run the legacy restore_candidate_sources.py; its chunks are pre-browser.
+      - name: Assemble exact pinned MainActivity
+        run: python3 ci/materialize_browser_main_activity.py
+
       - name: Verify browser candidate source integrity
         run: python3 ci/verify_browser_candidate_sources.py
 
