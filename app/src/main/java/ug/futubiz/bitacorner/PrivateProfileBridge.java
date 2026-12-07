@@ -2,6 +2,7 @@ package ug.futubiz.bitacorner;
 
 import android.webkit.WebView;
 
+import com.google.firebase.Timestamp;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentReference;
@@ -11,7 +12,6 @@ import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.SetOptions;
 import com.google.firebase.firestore.Source;
-import com.google.firebase.Timestamp;
 
 import org.json.JSONObject;
 
@@ -22,24 +22,24 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Narrow native bridge for the signed-in owner's private profile only.
- * It never accepts a UID/path from JavaScript and never returns a UID or token.
+ * Native bridge for the signed-in owner's private profile in users/{uid}.
+ * UID and document path are always derived from FirebaseAuth, never JavaScript.
  */
 final class PrivateProfileBridge {
-    interface TrustedPage {
-        boolean isActive();
-    }
+    interface TrustedPage { boolean isActive(); }
 
+    private static final int MAX_DISPLAY_NAME_CODEPOINTS = 100;
+    private static final int MAX_BIO_CODEPOINTS = 300;
     private static final Set<String> ALLOWED_FIELDS = new HashSet<>(Arrays.asList(
-            "uid", "displayName", "bio", "createdAt", "updatedAt"));
+            "displayName", "bio", "createdAt", "updatedAt"));
 
     private final FirebaseAuth auth;
     private final FirebaseFirestore firestore;
     private final WebView web;
     private final TrustedPage trustedPage;
 
-    PrivateProfileBridge(FirebaseAuth auth, FirebaseFirestore firestore,
-                         WebView web, TrustedPage trustedPage) {
+    PrivateProfileBridge(FirebaseAuth auth, FirebaseFirestore firestore, WebView web,
+                         TrustedPage trustedPage) {
         this.auth = auth;
         this.firestore = firestore;
         this.web = web;
@@ -50,11 +50,13 @@ final class PrivateProfileBridge {
         FirebaseUser user = ownerForCall(requestId);
         if (user == null) return;
         if (!PrivateProfileReleaseGate.isEnabled()) {
-            emit(user.getUid(), requestId, "blocked_rules_unverified", "Private profile service is not verified yet.", null, null);
+            emit(user.getUid(), requestId, "blocked_rules_unverified",
+                    "Private profile service is not verified yet.", null, null);
             return;
         }
+
         final String uid = user.getUid();
-        final DocumentReference ref = firestore.collection("privateProfiles").document(uid);
+        DocumentReference ref = firestore.collection("users").document(uid);
         ref.get(Source.SERVER).addOnSuccessListener(snapshot -> {
             if (!stillOwner(uid)) return;
             if (!snapshot.exists()) {
@@ -62,61 +64,68 @@ final class PrivateProfileBridge {
                 return;
             }
             Map<String, Object> data = snapshot.getData();
-            if (!isApprovedDocument(uid, data)) {
-                emit(uid, requestId, "invalid_document", "The stored profile has an unexpected format; it was not displayed.", null, null);
+            if (!isApprovedDocument(data)) {
+                emit(uid, requestId, "invalid_document",
+                        "The stored profile has an unexpected format; it was not displayed.", null, null);
                 return;
             }
-            emit(uid, requestId, "loaded", "", (String) data.get("displayName"), (String) data.get("bio"));
+            emit(uid, requestId, "loaded", "", (String) data.get("displayName"),
+                    (String) data.get("bio"));
         }).addOnFailureListener(error -> {
-            if (stillOwner(uid)) emit(uid, requestId, "error", "Profile could not be loaded. Check your connection and try again.", null, null);
+            if (stillOwner(uid)) emit(uid, requestId, "error",
+                    "Profile could not be loaded. Check your connection and try again.", null, null);
         });
     }
 
-    public void saveProfile(String requestId, String displayName, String bio) {
+    /** The displayName argument is retained for the existing WebView contract but is never trusted. */
+    public void saveProfile(String requestId, String ignoredDisplayName, String bio) {
         FirebaseUser user = ownerForCall(requestId);
         if (user == null) return;
         if (!PrivateProfileReleaseGate.isEnabled()) {
-            emit(user.getUid(), requestId, "blocked_rules_unverified", "Private profile service is not verified yet.", null, null);
-            return;
-        }
-        final String uid = user.getUid();
-        final String name = displayName == null ? "" : displayName.trim();
-        final String safeBio = bio == null ? "" : bio;
-        if (codePointLength(name) < 1 || codePointLength(name) > 80 || codePointLength(safeBio) > 500) {
-            emit(uid, requestId, "invalid_input", "Name must be 1–80 characters and bio no more than 500 characters.", null, null);
+            emit(user.getUid(), requestId, "blocked_rules_unverified",
+                    "Private profile service is not verified yet.", null, null);
             return;
         }
 
-        final DocumentReference ref = firestore.collection("privateProfiles").document(uid);
+        final String uid = user.getUid();
+        final String name = user.getDisplayName();
+        final String safeBio = bio == null ? "" : bio.trim();
+        if (!validDisplayName(name) || codePointLength(safeBio) > MAX_BIO_CODEPOINTS) {
+            emit(uid, requestId, "invalid_input",
+                    "Your Google display name must be 1–100 characters and bio no more than 300 characters.",
+                    null, null);
+            return;
+        }
+
+        final DocumentReference ref = firestore.collection("users").document(uid);
         firestore.runTransaction(transaction -> {
             DocumentSnapshot existing = transaction.get(ref);
-            Map<String, Object> record = new HashMap<>();
-            record.put("uid", uid);
-            record.put("displayName", name);
-            record.put("bio", safeBio);
-            if (existing.exists()) {
-                Map<String, Object> old = existing.getData();
-                if (!isApprovedDocument(uid, old)) {
-                    throw new FirebaseFirestoreException("Stored profile format rejected",
-                            FirebaseFirestoreException.Code.PERMISSION_DENIED);
-                }
-                record.put("createdAt", old.get("createdAt"));
-                record.put("updatedAt", FieldValue.serverTimestamp());
-            } else {
-                record.put("createdAt", FieldValue.serverTimestamp());
-                record.put("updatedAt", FieldValue.serverTimestamp());
+            if (existing.exists() && !isApprovedDocument(existing.getData())) {
+                throw new FirebaseFirestoreException("Stored profile format rejected",
+                        FirebaseFirestoreException.Code.PERMISSION_DENIED);
             }
-            transaction.set(ref, record, SetOptions.merge());
+
+            // Merge only these allowed fields. Preserve the original createdAt on updates;
+            // never replace or delete any other existing data as a side effect of this save.
+            Map<String, Object> patch = new HashMap<>();
+            patch.put("displayName", name);
+            patch.put("bio", safeBio);
+            patch.put("updatedAt", FieldValue.serverTimestamp());
+            if (!existing.exists()) patch.put("createdAt", FieldValue.serverTimestamp());
+            else patch.put("createdAt", existing.get("createdAt"));
+            transaction.set(ref, patch, SetOptions.merge());
             return null;
         }).addOnSuccessListener(ignored -> {
             if (stillOwner(uid)) emit(uid, requestId, "saved", "Private profile saved.", name, safeBio);
         }).addOnFailureListener(error -> {
-            if (stillOwner(uid)) emit(uid, requestId, "error", "Profile was not saved. Check the service and try again.", null, null);
+            if (stillOwner(uid)) emit(uid, requestId, "error",
+                    "Profile was not saved. Check the service and try again.", null, null);
         });
     }
 
     private FirebaseUser ownerForCall(String requestId) {
-        if (web == null || trustedPage == null || !trustedPage.isActive() || auth == null) return null;
+        if (web == null || trustedPage == null || !trustedPage.isActive() || auth == null
+                || firestore == null) return null;
         FirebaseUser user = auth.getCurrentUser();
         if (user == null || user.getUid() == null || user.getUid().isEmpty()) {
             emit(null, requestId, "signed_out", "Sign in to access your private profile.", null, null);
@@ -126,7 +135,8 @@ final class PrivateProfileBridge {
     }
 
     private boolean stillOwner(String uid) {
-        if (uid == null || web == null || trustedPage == null || !trustedPage.isActive() || auth == null) return false;
+        if (uid == null || web == null || trustedPage == null || !trustedPage.isActive() || auth == null)
+            return false;
         FirebaseUser current = auth.getCurrentUser();
         return current != null && uid.equals(current.getUid());
     }
@@ -135,20 +145,24 @@ final class PrivateProfileBridge {
         return value.codePointCount(0, value.length());
     }
 
-    private static boolean isApprovedDocument(String uid, Map<String, Object> data) {
+    private static boolean validDisplayName(String name) {
+        return name != null && codePointLength(name) >= 1
+                && codePointLength(name) <= MAX_DISPLAY_NAME_CODEPOINTS;
+    }
+
+    private static boolean isApprovedDocument(Map<String, Object> data) {
         if (data == null || !data.keySet().equals(ALLOWED_FIELDS)) return false;
-        Object actualUid = data.get("uid");
         Object name = data.get("displayName");
         Object bio = data.get("bio");
         Object createdAt = data.get("createdAt");
         Object updatedAt = data.get("updatedAt");
-        return uid.equals(actualUid) && name instanceof String && bio instanceof String
-                && ((String) name).length() > 0 && codePointLength((String) name) <= 80
-                && codePointLength((String) bio) <= 500
+        return name instanceof String && validDisplayName((String) name)
+                && bio instanceof String && codePointLength((String) bio) <= MAX_BIO_CODEPOINTS
                 && createdAt instanceof Timestamp && updatedAt instanceof Timestamp;
     }
 
-    private void emit(String uid, String requestId, String status, String message, String displayName, String bio) {
+    private void emit(String uid, String requestId, String status, String message,
+                      String displayName, String bio) {
         if (web == null || requestId == null || !requestId.matches("[A-Za-z0-9_-]{1,64}")) return;
         JSONObject result = new JSONObject();
         try {
@@ -160,7 +174,8 @@ final class PrivateProfileBridge {
         } catch (org.json.JSONException ignored) {
             return;
         }
-        String js = "window.bitacornerNativeProfileState&&window.bitacornerNativeProfileState(" + result.toString() + ");";
+        String js = "window.bitacornerNativeProfileState&&window.bitacornerNativeProfileState("
+                + result + ");";
         web.post(() -> {
             if (!isCurrentOwnerOrSignedOut(uid)) return;
             web.evaluateJavascript(js, null);
