@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bitacorner-profile-${{ github.ref }}
+  group: bitacorner-addaccount-verified-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -58,6 +58,10 @@ jobs:
 
       - name: Build unsigned debug APK and unit tests
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Verify account option in APK
+        run: |
+          python3 -c "import glob,zipfile; p=glob.glob('app/build/outputs/apk/debug/*.apk'); assert len(p)==1; z=zipfile.ZipFile(p[0]); h=z.read('assets/bitacorner-prototype.html'); d=b''.join(z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex')); assert b'bitacorner-auth://addaccount' in h and b'Add Google account' in h; assert b'android.settings.ADD_ACCOUNT_SETTINGS' in d and b'addaccount' in d; print('PASS: account button and Android setup action in APK')"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
