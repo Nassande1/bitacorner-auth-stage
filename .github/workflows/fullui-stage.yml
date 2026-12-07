@@ -31,7 +31,7 @@ jobs:
         working-directory: fullui-stage
         run: |
           python3 ci/check_auth_stage.py
-          python3 ci/check_google_account_setup.py
+          python3 ci/check_google_account_setup.py app/src/main/java/ug/futubiz/bitacorner/MainActivity.java app/src/main/java/ug/futubiz/bitacorner/GoogleAccountSetupPolicy.java
       - name: Prepare isolated test application and Firebase settings
         working-directory: fullui-stage
         env:
