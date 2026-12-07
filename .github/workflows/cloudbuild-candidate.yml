@@ -21,9 +21,7 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
       - name: Install Android SDK components
-        run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
@@ -43,10 +41,11 @@ jobs:
       - name: Verify APK identity and debug signature
         run: |
           apk=cloudbuild-candidate/app/build/outputs/apk/debug/app-debug.apk
+          bt="$ANDROID_HOME/build-tools/35.0.0"
           test -s "$apk"
-          aapt dump badging "$apk" | grep -F "package: name='ug.futubiz.bitacorner.cloudbuildtest'"
-          apksigner verify --verbose "$apk"
-          apksigner verify --print-certs "$apk"
+          "$bt/aapt" dump badging "$apk" | grep -F "package: name='ug.futubiz.bitacorner.cloudbuildtest'"
+          "$bt/apksigner" verify --verbose "$apk"
+          "$bt/apksigner" verify --print-certs "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: bitacorner-isolated-cloud-debug-test-only
