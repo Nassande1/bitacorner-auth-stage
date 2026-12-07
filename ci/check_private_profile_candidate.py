@@ -9,7 +9,7 @@ HTML = ROOT / 'app/src/main/assets/bitacorner-prototype.html'
 JAVA = ROOT / 'app/src/main/java/ug/futubiz/bitacorner/MainActivity.java'
 PROFILE = ROOT / 'app/src/main/java/ug/futubiz/bitacorner/PrivateProfileBridge.java'
 CONFIG = ROOT / 'app/src/main/res/values/auth_config.xml'
-BASE_SHA256 = '805d05178ef082ac28622f984cacc08d194d498e2c39f4b58f5a45981a0a9541'
+BASE_SHA256 = 'c07e374c5d34789a3584f892c18776445822aea2d7b694a020e07d435792ef2d'
 
 
 def require(ok, label):
@@ -24,6 +24,47 @@ marker = '<script>\n/* Narrow profile-only native message facade;'
 insert = html.find(marker)
 end_body = html.find('</body>', insert)
 normalized = html[:insert] + html[end_body:] if insert >= 0 and end_body >= insert else ''
+# Remove only the new account-switch privacy delta for the pinned upstream hash;
+# independent checks below require each security change to remain present.
+legacy_purge = '''  // Legacy prototype state has no account owner marker. Purge it on every auth
+  // boundary so a later signed-in user cannot inherit data from this WebView.
+  const LEGACY_ACCOUNT_KEYS = ['bc_name','bc_username','bc_bio','bc_posts','bc_followed','bc_available'];
+  function clearLegacyAccountData() {
+    // `followed` is loaded by the legacy shell; tolerate adapter-only test hosts.
+    if (typeof followed !== 'undefined') followed = [];
+    try {
+      const storage = root.localStorage;
+      if (!storage) return;
+      LEGACY_ACCOUNT_KEYS.forEach(key => storage.removeItem(key));
+    } catch (_) { /* Storage may be unavailable; in-memory state still stays cleared. */ }
+  }
+  // Clear before any auth callback or screen redraw can expose legacy account data.
+  clearLegacyAccountData();
+'''
+normalized = normalized.replace(legacy_purge, '')
+normalized = normalized.replace('  root.bitacornerClearLegacyAccountData = clearLegacyAccountData;\n', '')
+old_auth = '''    // Every non-success transition (switch start, picker cancellation/error,
+    // sign-out, setup failure) invalidates the old profile epoch and data.
+    clearLegacyAccountData();
+    authEpoch++;
+    if (stateName === 'signed_in') {
+      // Treat every host sign-in as a fresh session and never retain old data.
+      clearProfile('idle'); state.auth = 'signed_in';
+    } else {
+      clearProfile('signed_out'); state.auth = 'signed_out';
+    }
+'''
+base_auth = '''    if (stateName === 'signed_out' || stateName === 'setup_required') {
+      authEpoch++; clearProfile('signed_out'); state.auth = 'signed_out';
+    } else if (stateName === 'signed_in') {
+      // Treat every host sign-in as a fresh session and never retain old data.
+      authEpoch++; clearProfile('idle'); state.auth = 'signed_in';
+    }
+'''
+normalized = normalized.replace(old_auth, base_auth)
+normalized = normalized.replace("else if (stateName !== 'signed_in' && onAccount()) paint('Profile');", "else if ((stateName === 'signed_out' || stateName === 'setup_required') && onAccount()) paint('Profile');")
+normalized = normalized.replace("  root.logOut = function() {\n    clearLegacyAccountData();\n", "  root.logOut = function() {\n")
+normalized = normalized.replace("    if (!allowed && typeof window.bitacornerClearLegacyAccountData === 'function') {\n      window.bitacornerClearLegacyAccountData();\n    }\n", '')
 for newer, older in [
     ('<input id="bc-profile-name" name="displayName" required', '<input id="bc-profile-name" name="displayName" maxlength="80" required'),
     ('<textarea id="bc-profile-bio" name="bio" placeholder=', '<textarea id="bc-profile-bio" name="bio" maxlength="500" placeholder='),
@@ -66,10 +107,26 @@ require('.setPersistenceEnabled(false)' in java,
         'Firestore disk persistence disabled for reduced cross-session retention')
 require(all('REPLACE_WITH_' + key in CONFIG.read_text() for key in ['FIREBASE_APP_ID','FIREBASE_API_KEY','FIREBASE_PROJECT_ID','GOOGLE_WEB_CLIENT_ID']),
         'Firebase/OAuth configuration placeholders only')
-require('authEpoch++; clearProfile' in html and 'localStorage.setItem' not in html[html.find('function clearProfile'):html.find('const previousRender')],
-        'profile UI clears in-memory state on auth changes and does not persist profile fields')
+require('function clearProfile' in html and 'authEpoch++;' in html[html.find('function clearProfile'):html.find('function failRequest')]
+        and 'clearShellAccountData();' in html[html.find('function clearProfile'):html.find('function failRequest')]
+        and 'localStorage.setItem' not in html[html.find('function clearProfile'):html.find('const previousRender')],
+        'profile UI clears account state and invalidates requests on auth changes without local persistence')
 require('AUTH_GATE.invalidate();' in java and 'auth.signOut();' in java,
         'native sign-out invalidates pending auth operations and clears session')
+# Account switching discards the prior Firebase session before the picker opens.
+# This is a source-level guard, not a device/lifecycle integration test.
+begin = java[java.index('private void beginGoogleSignIn()'):java.index('private void acceptGoogleCredential')]
+require(begin.index('auth.signOut();') < begin.index('sendPageState("switching_account", "Choose') < begin.index('credentialManager.getCredentialAsync')
+        and 'sendPageState("signing_in"' not in begin,
+        'switch clears prior Firebase session before picker, including duplicate-attempt state')
+require("sendPageState(\"switching_account\"" in java
+        and java.index('sendPageState(\"switching_account\"') < java.index('credentialManager.getCredentialAsync'),
+        'native host obscures the prior session before opening Google account selection')
+require("const accountStorageKeys = ['bc_name','bc_username','bc_bio','bc_posts','bc_followed','bc_available'];" in html
+        and 'function clearShellAccountData()' in html
+        and "stateName === 'switching_account'" in html and "stateName === 'error'" in html
+        and "['signed_out','setup_required','switching_account','error'].includes(stateName)" in html,
+        'account-bound storage, in-memory follows, and profile callbacks clear on switch/error boundaries')
 
 scripts = re.findall(r'<script\b[^>]*>(.*?)</script\s*>', html, flags=re.S | re.I)
 for i, script in enumerate(scripts):
@@ -80,4 +137,8 @@ for i, script in enumerate(scripts):
         if result.returncode:
             raise SystemExit(f'FAIL: inline JS block {i + 1}: {result.stderr.strip()}')
 print(f'PASS: all {len(scripts)} inline JavaScript blocks parse with Node')
+switch_test = subprocess.run(['node', str(ROOT / 'ci/test_account_switch_privacy.js')],
+                             cwd=ROOT, text=True, capture_output=True)
+require(switch_test.returncode == 0,
+        'account-switch privacy regression suite passes: ' + (switch_test.stdout + switch_test.stderr).strip())
 print('All private-profile candidate checks passed.')
