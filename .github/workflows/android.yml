@@ -18,11 +18,11 @@ jobs:
           cache-disabled: true
       - name: Restore UI asset
         run: cat app/src/main/assets/prototype.*.b64 | base64 -d | gzip -d > app/src/main/assets/bitacorner-prototype.html && rm app/src/main/assets/prototype.*.b64
-      - name: Build unsigned release
-        run: gradle --no-daemon assembleRelease
+      - name: Build unsigned debug test APK
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: bitacorner-unsigned
-          path: app/build/outputs/apk/release/*-unsigned.apk
+          name: bitacorner-debug-test
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
