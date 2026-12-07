@@ -2,7 +2,7 @@ name: Build Bitacorner signed release APK
 on:
   push:
     branches:
-      - ci/full-ui-auth-20261205
+      - fix/google-account-setup-20261207
     paths:
       - 'fullui-stage/**'
       - '.github/workflows/fullui-stage.yml'
@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.repository == 'Nassande1/bitacorner-auth-stage' && github.ref == 'refs/heads/ci/full-ui-auth-20261205'
+    if: github.repository == 'Nassande1/bitacorner-auth-stage' && github.ref == 'refs/heads/fix/google-account-setup-20261207'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -29,7 +29,9 @@ jobs:
         run: python3 ci/restore_ui_asset.py
       - name: Check full-UI auth integration and WebView boundary
         working-directory: fullui-stage
-        run: python3 ci/check_auth_stage.py
+        run: |
+          python3 ci/check_auth_stage.py
+          python3 ci/check_google_account_setup.py
       - name: Prepare isolated test application and Firebase settings
         working-directory: fullui-stage
         env:
