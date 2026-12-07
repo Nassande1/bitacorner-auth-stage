@@ -10,6 +10,8 @@ on:
       - ci/restore_candidate_sources.py
       - ci/restore_ui_asset.py
       - ci/test_account_switch_privacy.js
+      - ci/test_profile_message_mock.js
+      - ci/test_profile_request_correlation.js
       - .github/workflows/profile-candidate.yml
 permissions:
   contents: read
