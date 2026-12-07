@@ -5,7 +5,9 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-HTML = ROOT / 'app/src/main/assets/bitacorner-prototype.html'
+HTML = ROOT / 'app/build/generated/browserAuthAssets/bitacorner-prototype.html'
+if not HTML.is_file():
+    HTML = ROOT / 'app/src/main/assets/bitacorner-prototype.html'
 JAVA = ROOT / 'app/src/main/java/ug/futubiz/bitacorner/MainActivity.java'
 PROFILE = ROOT / 'app/src/main/java/ug/futubiz/bitacorner/PrivateProfileBridge.java'
 CONFIG = ROOT / 'app/src/main/res/values/auth_config.xml'
@@ -79,9 +81,9 @@ for newer, older in [
     ('    if (result.requestId !== request.requestId) return;\n', ''),
 ]:
     normalized = normalized.replace(newer, older)
-# Normalize the isolated, explicit account-setup button only for baseline hashing.
+# Browser-auth candidate intentionally removes the device account-setup action.
 account_button = "<button class=\"google-login\" style=\"margin-top:10px\" onclick=\"window.location.href='bitacorner-auth://addaccount'\">Add Google account</button>"
-require(normalized.count(account_button) == 1, 'explicit add-account button present once')
+require(account_button not in html and 'bitacorner-auth://addaccount' not in html, 'device add-account action removed')
 normalized = normalized.replace(account_button, '')
 require(insert >= 0 and end_body >= insert and html.count(marker) == 1
         and hashlib.sha256(normalized.encode('utf-8')).hexdigest() == BASE_SHA256,
@@ -109,23 +111,24 @@ require('collection("privateProfiles").document(uid)' in profile and 'getCurrent
         'owner-scoped server reads/writes and stale-owner response suppression')
 require('.setPersistenceEnabled(false)' in java,
         'Firestore disk persistence disabled for reduced cross-session retention')
-require(all('REPLACE_WITH_' + key in CONFIG.read_text() for key in ['FIREBASE_APP_ID','FIREBASE_API_KEY','FIREBASE_PROJECT_ID','GOOGLE_WEB_CLIENT_ID']),
-        'Firebase/OAuth configuration placeholders only')
+require(all('REPLACE_WITH_' + key in CONFIG.read_text() for key in ['FIREBASE_APP_ID','FIREBASE_API_KEY','FIREBASE_PROJECT_ID']),
+        'isolated Firebase configuration placeholders only')
 require('function clearProfile' in html and 'authEpoch++;' in html[html.find('function clearProfile'):html.find('function failRequest')]
         and 'clearShellAccountData();' in html[html.find('function clearProfile'):html.find('function failRequest')]
         and 'localStorage.setItem' not in html[html.find('function clearProfile'):html.find('const previousRender')],
         'profile UI clears account state and invalidates requests on auth changes without local persistence')
 require('AUTH_GATE.invalidate();' in java and 'auth.signOut();' in java,
         'native sign-out invalidates pending auth operations and clears session')
-# Account switching discards the prior Firebase session before the picker opens.
-# This is a source-level guard, not a device/lifecycle integration test.
-begin = java[java.index('private void beginGoogleSignIn()'):java.index('private void acceptGoogleCredential')]
-require(begin.index('auth.signOut();') < begin.index('sendPageState("switching_account", "Choose') < begin.index('credentialManager.getCredentialAsync')
-        and 'sendPageState("signing_in"' not in begin,
-        'switch clears prior Firebase session before picker, including duplicate-attempt state')
-require("sendPageState(\"switching_account\"" in java
-        and java.index('sendPageState(\"switching_account\"') < java.index('credentialManager.getCredentialAsync'),
-        'native host obscures the prior session before opening Google account selection')
+# Browser OAuth is serialized, resumed after recreation, and never invokes Android account settings.
+begin = java[java.index('private void beginGoogleSignIn()'):java.index('private void resumePendingAuthResult')]
+require('OAuthProvider.newBuilder("google.com", auth)' in begin
+        and 'startActivityForSignInWithProvider(this' in begin
+        and 'AUTH_GATE.startFirebaseMutation(operation)' in begin,
+        'Google OAuth opens provider browser flow under serialized auth gate')
+require('Settings.ACTION_ADD_ACCOUNT' not in java and 'credentialManager.getCredentialAsync' not in java,
+        'no device account picker or add-account settings')
+require('auth.getPendingAuthResult()' in java and 'completeBrowserSignIn(pending, operation)' in java,
+        'pending OAuth result recovery after Activity recreation')
 require("const accountStorageKeys = ['bc_name','bc_username','bc_bio','bc_posts','bc_followed','bc_available'];" in html
         and 'function clearShellAccountData()' in html
         and "stateName === 'switching_account'" in html and "stateName === 'error'" in html
