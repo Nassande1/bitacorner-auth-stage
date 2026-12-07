@@ -7,8 +7,8 @@ import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = {
-    "app/src/main/assets/bitacorner-prototype.html": ("ui", 8, "be97db17b36f1e16fef5edc75846ba847179a068014a418ef7138a657ffd33e8"),
-    "app/src/main/java/ug/futubiz/bitacorner/MainActivity.java": ("main_activity", 2, "418b6effea6aa4c90cd1a7c0b5e9650c16f5c2573d8c659a803b52241b735cad"),
+    "app/src/main/assets/bitacorner-prototype.html": ("ui", 8, "8d32645058237a102e93c60bd11dc764a9a8e0bbeb3ac26bb4a019e49d00b2f7"),
+    "app/src/main/java/ug/futubiz/bitacorner/MainActivity.java": ("main_activity", 2, "a51f034c4b541c2d51ee815edac6507b3edb77763ea6133ab0e7b15c72415ba0"),
 }
 
 
