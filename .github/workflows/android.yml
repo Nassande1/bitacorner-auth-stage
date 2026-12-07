@@ -1,5 +1,15 @@
 name: Build debug Bitacorner test
-on: [push, workflow_dispatch]
+
+on:
+  push:
+    paths:
+      - app/**
+      - build.gradle
+      - settings.gradle
+      - gradle.properties
+      - gradle/**
+      - .github/workflows/android.yml
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
