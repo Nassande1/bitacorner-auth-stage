@@ -9,6 +9,7 @@ on:
       - ci/verify_browser_candidate_sources.py
       - ci/restore_candidate_sources.py
       - ci/restore_ui_asset.py
+      - ci/test_account_switch_privacy.js
       - .github/workflows/profile-candidate.yml
 permissions:
   contents: read
