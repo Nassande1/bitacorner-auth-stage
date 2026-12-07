@@ -55,6 +55,7 @@ jobs:
       - name: Run browser auth and privacy checks
         run: |
           python3 ci/check_auth_stage.py
+          python3 ci/test_active_activity_completion_regression.py
           python3 ci/check_private_profile_candidate.py
           node ci/test_profile_message_mock.js
           node ci/test_profile_request_correlation.js
