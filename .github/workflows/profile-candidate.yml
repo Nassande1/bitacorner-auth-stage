@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - 'ci/bitacorner-profile-cloud-*'
+      - 'ci/profiletest-privacy-prep'
 
 permissions:
   contents: read
@@ -30,8 +30,8 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify Android SDK
+        run: test -d "$ANDROID_HOME/platforms" && test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -51,13 +51,10 @@ jobs:
           node ci/test_profile_request_correlation.js
           python3 ci/test_firebase_config_provisioning.py
 
-      - name: Provision isolated Firebase client config when supplied
+      - name: Validate and provision isolated Firebase configuration
         env:
-          BITACORNER_FIREBASE_APP_ID: ${{ secrets.BITACORNER_FIREBASE_APP_ID }}
-          BITACORNER_FIREBASE_API_KEY: ${{ secrets.BITACORNER_FIREBASE_API_KEY }}
-          BITACORNER_FIREBASE_PROJECT_ID: ${{ secrets.BITACORNER_FIREBASE_PROJECT_ID }}
-          BITACORNER_GOOGLE_WEB_CLIENT_ID: ${{ secrets.BITACORNER_GOOGLE_WEB_CLIENT_ID }}
-        run: python3 ci/prepare_firebase_config.py
+          BITACORNER_TEST_FIREBASE_JSON_B64: ${{ secrets.BITACORNER_TEST_FIREBASE_JSON_B64 }}
+        run: python3 ci/prepare_profiletest_ci.py
 
       - name: Build unsigned debug APK and unit tests
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
