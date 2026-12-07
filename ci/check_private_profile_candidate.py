@@ -79,6 +79,10 @@ for newer, older in [
     ('    if (result.requestId !== request.requestId) return;\n', ''),
 ]:
     normalized = normalized.replace(newer, older)
+# Normalize the isolated, explicit account-setup button only for baseline hashing.
+account_button = "<button class=\"google-login\" style=\"margin-top:10px\" onclick=\"window.location.href='bitacorner-auth://addaccount'\">Add Google account</button>"
+require(normalized.count(account_button) == 1, 'explicit add-account button present once')
+normalized = normalized.replace(account_button, '')
 require(insert >= 0 and end_body >= insert and html.count(marker) == 1
         and hashlib.sha256(normalized.encode('utf-8')).hexdigest() == BASE_SHA256,
         'full-interface asset matches pinned baseline hash plus reviewed changes')
