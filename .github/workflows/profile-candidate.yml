@@ -1,15 +1,21 @@
-name: Isolated private-profile candidate
+name: Isolated browser OAuth candidate build
 
 on:
   push:
     branches:
-      - 'ci/profiletest-privacy-prep-addaccount-20261207'
+      - ci/browser-oauth-private-20261207
+    paths:
+      - 'app/**'
+      - 'ci/**'
+      - build.gradle
+      - settings.gradle
+      - gradle.properties
 
 permissions:
   contents: read
 
 concurrency:
-  group: bitacorner-addaccount-verified-${{ github.ref }}
+  group: bitacorner-browser-oauth-candidate-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -17,11 +23,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - name: Check out isolated candidate
+      - name: Check out isolated browser candidate
         uses: actions/checkout@v4
 
-      - name: Restore verified full source files
-        run: python3 ci/restore_candidate_sources.py
+      # Deliberately verify checked-in source in place. Do not run the legacy
+      # restore_candidate_sources.py: its old chunks contain pre-browser code.
+      - name: Verify browser candidate source integrity
+        run: python3 ci/verify_browser_candidate_sources.py
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -42,31 +50,21 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Run full-interface and privacy checks
+      - name: Run browser auth and privacy checks
         run: |
           python3 ci/check_auth_stage.py
-          python3 ci/check_google_account_setup.py app/src/main/java/ug/futubiz/bitacorner/MainActivity.java app/src/main/java/ug/futubiz/bitacorner/GoogleAccountSetupPolicy.java
           python3 ci/check_private_profile_candidate.py
           node ci/test_profile_message_mock.js
           node ci/test_profile_request_correlation.js
           python3 ci/test_firebase_config_provisioning.py
 
-      - name: Validate and provision isolated Firebase configuration
+      - name: Provision isolated test Firebase config
         env:
           BITACORNER_TEST_FIREBASE_JSON_B64: ${{ secrets.BITACORNER_PROFILETEST_JSON_B64 }}
         run: python3 ci/prepare_profiletest_ci.py
 
-      - name: Build unsigned debug APK and unit tests
+      - name: Run unit tests and build unsigned debug APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
-      - name: Verify account option in APK
-        run: |
-          python3 -c "import glob,zipfile; p=glob.glob('app/build/outputs/apk/debug/*.apk'); assert len(p)==1; z=zipfile.ZipFile(p[0]); h=z.read('assets/bitacorner-prototype.html'); d=b''.join(z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex')); assert b'bitacorner-auth://addaccount' in h and b'Add Google account' in h; assert b'android.settings.ADD_ACCOUNT_SETTINGS' in d and b'addaccount' in d; print('PASS: account button and Android setup action in APK')"
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: bitacorner-profiletest-addaccount-debug
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
+      - name: Verify browser-only APK contents (do not publish)
+        run: python3 ci/verify_browser_auth_apk.py
