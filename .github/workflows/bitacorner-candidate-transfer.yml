@@ -1,1 +1,67 @@
-name: Isolated Bitacorner candidate build\non:\n  push:\n    branches:\n      - ci/bitacorner-fullui-browser-oauth-20261208\n    paths:\n      - candidate-transfer/bitacorner_candidate_transfer.zip\npermissions:\n  contents: read\nconcurrency:\n  group: bitacorner-candidate-transfer-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  isolated-build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 25\n    steps:\n      - uses: actions/checkout@v4\n      - name: Verify archive fingerprint\n        run: echo '15a81e748e4fb1a638553661ef4df42bc0a2207167e400a29a7f2b9fe3bf7ccb  candidate-transfer/bitacorner_candidate_transfer.zip' | sha256sum -c -\n      - name: Extract exact source and verify every file hash\n        run: |\n          mkdir source && unzip -q candidate-transfer/bitacorner_candidate_transfer.zip -d source\n          cd source\n          sha256sum -c TRANSFER_SHA256SUMS.txt\n          test "$(wc -l < TRANSFER_SHA256SUMS.txt)" -eq 87\n          ! find . -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.jks' -o -name '*.keystore' -o -name '*.pyc' -o -path '*/.git/*' \) | grep .\n      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '17'\n      - uses: gradle/actions/setup-gradle@v4\n        with:\n          gradle-version: '8.9'\n      - uses: actions/setup-node@v4\n        with:\n          node-version: '20'\n      - name: Verify source and run isolated privacy/auth checks\n        working-directory: source\n        run: |\n          python3 ci/materialize_browser_main_activity.py\n          python3 ci/verify_browser_candidate_sources.py\n          python3 ci/materialize_browser_asset.py\n          python3 ci/check_auth_stage.py\n          python3 ci/test_auth_operation_gate_regressions.py\n          python3 ci/test_active_activity_completion_regression.py\n          python3 ci/check_private_profile_candidate.py\n          node ci/test_profile_message_mock.js\n          node ci/test_profile_request_correlation.js\n          python3 ci/test_firebase_config_provisioning.py\n      - name: Provision isolated Firebase test config (no production project)\n        working-directory: source\n        env:\n          BITACORNER_TEST_FIREBASE_JSON_B64: ${{ secrets.BITACORNER_PROFILETEST_JSON_B64 }}\n        run: python3 ci/prepare_profiletest_ci.py\n      - name: Run unit tests and build unsigned debug APK\n        working-directory: source\n        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug\n      - name: Verify APK and gated release state\n        working-directory: source\n        run: python3 ci/verify_browser_auth_apk.py\n      - uses: actions/upload-artifact@v4\n        with:\n          name: bitacorner-isolated-candidate-debug-${{ github.sha }}\n          path: source/app/build/outputs/apk/debug/*.apk\n          if-no-files-found: error\n          retention-days: 7\n
+name: Isolated Bitacorner candidate build
+on:
+  push:
+    branches:
+      - ci/bitacorner-fullui-browser-oauth-20261208
+    paths:
+      - bitacorner_candidate_transfer.zip
+permissions:
+  contents: read
+concurrency:
+  group: bitacorner-candidate-transfer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  isolated-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify archive fingerprint
+        run: echo '15a81e748e4fb1a638553661ef4df42bc0a2207167e400a29a7f2b9fe3bf7ccb  bitacorner_candidate_transfer.zip' | sha256sum -c -
+      - name: Extract exact source and verify every file hash
+        run: |
+          mkdir source && unzip -q bitacorner_candidate_transfer.zip -d source
+          cd source
+          sha256sum -c TRANSFER_SHA256SUMS.txt
+          test "$(wc -l < TRANSFER_SHA256SUMS.txt)" -eq 87
+          ! find . -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.jks' -o -name '*.keystore' -o -name '*.pyc' -o -path '*/.git/*' \) | grep .
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verify source and run isolated privacy/auth checks
+        working-directory: source
+        run: |
+          python3 ci/materialize_browser_main_activity.py
+          python3 ci/verify_browser_candidate_sources.py
+          python3 ci/materialize_browser_asset.py
+          python3 ci/check_auth_stage.py
+          python3 ci/test_auth_operation_gate_regressions.py
+          python3 ci/test_active_activity_completion_regression.py
+          python3 ci/check_private_profile_candidate.py
+          node ci/test_profile_message_mock.js
+          node ci/test_profile_request_correlation.js
+          python3 ci/test_firebase_config_provisioning.py
+      - name: Provision isolated Firebase test config (no production project)
+        working-directory: source
+        env:
+          BITACORNER_TEST_FIREBASE_JSON_B64: ${{ secrets.BITACORNER_PROFILETEST_JSON_B64 }}
+        run: python3 ci/prepare_profiletest_ci.py
+      - name: Run unit tests and build unsigned debug APK
+        working-directory: source
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Verify APK and gated release state
+        working-directory: source
+        run: python3 ci/verify_browser_auth_apk.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bitacorner-isolated-candidate-debug-${{ github.sha }}
+          path: source/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7name: Isolated Bitacorner candidate build\non:\n  push:\n    branches:\n      - ci/bitacorner-fullui-browser-oauth-20261208\n    paths:\n      - candidate-transfer/bitacorner_candidate_transfer.zip\npermissions:\n  contents: read\nconcurrency:\n  group: bitacorner-candidate-transfer-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  isolated-build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 25\n    steps:\n      - uses: actions/checkout@v4\n      - name: Verify archive fingerprint\n        run: echo '15a81e748e4fb1a638553661ef4df42bc0a2207167e400a29a7f2b9fe3bf7ccb  candidate-transfer/bitacorner_candidate_transfer.zip' | sha256sum -c -\n      - name: Extract exact source and verify every file hash\n        run: |\n          mkdir source && unzip -q candidate-transfer/bitacorner_candidate_transfer.zip -d source\n          cd source\n          sha256sum -c TRANSFER_SHA256SUMS.txt\n          test "$(wc -l < TRANSFER_SHA256SUMS.txt)" -eq 87\n          ! find . -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.jks' -o -name '*.keystore' -o -name '*.pyc' -o -path '*/.git/*' \) | grep .\n      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '17'\n      - uses: gradle/actions/setup-gradle@v4\n        with:\n          gradle-version: '8.9'\n      - uses: actions/setup-node@v4\n        with:\n          node-version: '20'\n      - name: Verify source and run isolated privacy/auth checks\n        working-directory: source\n        run: |\n          python3 ci/materialize_browser_main_activity.py\n          python3 ci/verify_browser_candidate_sources.py\n          python3 ci/materialize_browser_asset.py\n          python3 ci/check_auth_stage.py\n          python3 ci/test_auth_operation_gate_regressions.py\n          python3 ci/test_active_activity_completion_regression.py\n          python3 ci/check_private_profile_candidate.py\n          node ci/test_profile_message_mock.js\n          node ci/test_profile_request_correlation.js\n          python3 ci/test_firebase_config_provisioning.py\n      - name: Provision isolated Firebase test config (no production project)\n        working-directory: source\n        env:\n          BITACORNER_TEST_FIREBASE_JSON_B64: ${{ secrets.BITACORNER_PROFILETEST_JSON_B64 }}\n        run: python3 ci/prepare_profiletest_ci.py\n      - name: Run unit tests and build unsigned debug APK\n        working-directory: source\n        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug\n      - name: Verify APK and gated release state\n        working-directory: source\n        run: python3 ci/verify_browser_auth_apk.py\n      - uses: actions/upload-artifact@v4\n        with:\n          name: bitacorner-isolated-candidate-debug-${{ github.sha }}\n          path: source/app/build/outputs/apk/debug/*.apk\n          if-no-files-found: error\n          retention-days: 7\n
