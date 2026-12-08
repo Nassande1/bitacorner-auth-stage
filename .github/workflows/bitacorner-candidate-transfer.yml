@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Verify archive fingerprint
-        run: printf "%s  %s\n" "15a81e748e4fb1a638553661ef4df42bc0a2207167e400a29a7f2b9fe3bf7ccb" "bitacorner_candidate_transfer.zip" | sha256sum -c -
+        run: printf "%s  %s\n" "ad570c0ba70a6f508434a6e584aeb72c2f87807e37e3f10e470b1d54f9cb6c85" "bitacorner_candidate_transfer.zip" | sha256sum -c -
       - name: Extract and verify candidate source hashes
         run: |
           mkdir source && unzip -q bitacorner_candidate_transfer.zip -d source
