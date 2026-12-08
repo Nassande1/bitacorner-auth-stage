@@ -1,0 +1,39 @@
+name: Isolated PostgreSQL SQL review
+on:
+  push:
+    branches:
+      - review/sql-runtime-20261208
+    paths:
+      - sql-review/**
+      - .github/workflows/postgres-sql-review.yml
+permissions:
+  contents: read
+jobs:
+  postgres-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct exact SQL migration input
+        run: >-
+          base64 -d sql-review/migrations/002_ordering_and_outbox_review_only.sql.gz.b64
+          | gzip -dc > sql-review/migrations/002_ordering_and_outbox_review_only.sql
+      - name: Run synthetic disposable-database harness
+        env:
+          PGPASSWORD: ci-only-password
+        run: >-
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres
+          -f sql-review/bootstrap.sql
