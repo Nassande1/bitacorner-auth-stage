@@ -1,17 +1,32 @@
 plugins { id 'com.android.application' }
 
 android {
-    namespace 'ug.futubiz.bitacorner.authstage'
+    namespace 'ug.futubiz.bitacorner'
     compileSdk 35
     buildToolsVersion '35.0.0'
     defaultConfig {
-        applicationId 'ug.futubiz.bitacorner.authstage'
+        applicationId 'ug.futubiz.bitacorner.fulluiauthtest'
         minSdk 26
         targetSdk 35
         versionCode 1
-        versionName '0.1-auth-stage'
+        versionName '0.1-fullui-auth-stage'
     }
-    buildTypes { release { minifyEnabled false } }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('RELEASE_KEYSTORE_PATH') ?: 'release-key.p12')
+            storeType 'PKCS12'
+            storePassword System.getenv('RELEASE_KEYSTORE_PASSWORD')
+            keyAlias System.getenv('RELEASE_KEY_ALIAS')
+            keyPassword System.getenv('RELEASE_KEY_PASSWORD')
+        }
+    }
+    buildTypes {
+        debug { }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
@@ -20,4 +35,7 @@ dependencies {
     implementation 'androidx.credentials:credentials-play-services-auth:1.3.0'
     implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
     implementation 'com.google.firebase:firebase-auth:25.0.0'
+    implementation 'com.google.firebase:firebase-firestore:25.1.4'
+    implementation 'androidx.webkit:webkit:1.12.1'
+    testImplementation 'junit:junit:4.13.2'
 }
