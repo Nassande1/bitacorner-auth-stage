@@ -26,7 +26,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Reconstruct exact SQL migration input
         run: >-
           base64 -d sql-review/migrations/002_ordering_and_outbox_review_only.sql.gz.b64
