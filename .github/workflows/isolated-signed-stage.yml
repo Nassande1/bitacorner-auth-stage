@@ -1,7 +1,7 @@
 name: Isolated signed Bitacorner stage test
 on:
   push:
-    branches: [fix/isolated-signed-stage-20261213]
+    branches: [fix/launcher-signed-stage-20261213]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,10 +14,10 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
       - uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: '8.11.1'
+          gradle-version: "8.11.1"
           cache-disabled: true
       - name: Restore UI asset
         run: cat app/src/main/assets/prototype.*.b64 | base64 -d | gzip -d > app/src/main/assets/bitacorner-prototype.html
