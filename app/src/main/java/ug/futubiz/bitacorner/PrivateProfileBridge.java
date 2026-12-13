@@ -19,11 +19,9 @@ import java.util.Set;
 
 /** Narrow native bridge for the signed-in owner's private profile only.
  * The UID is derived from Firebase Auth; JavaScript never selects a path.
- * The schema matches the web app's owner-only users/{uid} documents.
- */
+ * The schema matches the web app's owner-only users/{uid} documents. */
 final class PrivateProfileBridge {
     interface TrustedPage { boolean isActive(); }
-
     private static final Set<String> ALLOWED_FIELDS = new HashSet<>(Arrays.asList(
             "displayName", "bio", "createdAt", "updatedAt"));
     private final FirebaseAuth auth;
@@ -75,7 +73,9 @@ final class PrivateProfileBridge {
         // Match the website rules: displayName must be the authenticated Google name.
         final String name = user.getDisplayName();
         final String safeBio = bio == null ? "" : bio;
-        if (name == null || name.trim().isEmpty() || name.length() > 100 || safeBio.length() > 300) {
+        if (name == null || name.trim().isEmpty()
+                || name.codePointCount(0, name.length()) > 100
+                || safeBio.codePointCount(0, safeBio.length()) > 300) {
             emit(uid, requestId, "invalid_input", "Your Google name must be available (up to 100 characters) and bio no more than 300 characters.", null, null);
             return;
         }
@@ -128,8 +128,10 @@ final class PrivateProfileBridge {
         Object bio = data.get("bio");
         Object createdAt = data.get("createdAt");
         Object updatedAt = data.get("updatedAt");
-        return name instanceof String && !((String) name).trim().isEmpty() && ((String) name).length() <= 100
-                && bio instanceof String && ((String) bio).length() <= 300
+        return name instanceof String && !((String) name).trim().isEmpty()
+                && ((String) name).codePointCount(0, ((String) name).length()) <= 100
+                && bio instanceof String
+                && ((String) bio).codePointCount(0, ((String) bio).length()) <= 300
                 && createdAt instanceof Timestamp && updatedAt instanceof Timestamp;
     }
 
@@ -142,7 +144,9 @@ final class PrivateProfileBridge {
             result.put("message", message == null ? "" : message);
             if (displayName != null) result.put("displayName", displayName);
             if (bio != null) result.put("bio", bio);
-        } catch (org.json.JSONException ignored) { return; }
+        } catch (org.json.JSONException ignored) {
+            return;
+        }
         String js = "window.bitacornerNativeProfileState&&window.bitacornerNativeProfileState(" + result.toString() + ");";
         web.post(() -> {
             if (!isCurrentOwnerOrSignedOut(uid)) return;
