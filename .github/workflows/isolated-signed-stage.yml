@@ -1,7 +1,7 @@
 name: Isolated signed Bitacorner stage test
 on:
   push:
-    branches: [fix/isolated-signed-stage-20261213]
+    branches: [fix/aistudio-launcher-20261213]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +25,12 @@ jobs:
         run: |
           python3 -c "from pathlib import Path; p=Path('app/build.gradle'); s=p.read_text(); assert s.count('signingConfig signingConfigs.release') == 1; p.write_text(s.replace('signingConfig signingConfigs.release', 'signingConfig null'))"
           gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease
+      - name: Verify packaged launcher and source
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q '^package ug.futubiz.bitacorner.authstage;' app/src/main/java/ug/futubiz/bitacorner/authstage/MainActivity.java
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/release/*-unsigned.apk | grep -F "launchable-activity: name='ug.futubiz.bitacorner.authstage.MainActivity'"
       - uses: actions/upload-artifact@v6
         with:
           name: unsigned-stage-intermediate
