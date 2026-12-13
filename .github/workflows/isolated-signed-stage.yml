@@ -1,0 +1,68 @@
+name: Isolated signed Bitacorner stage test
+on:
+  push:
+    branches: [fix/isolated-signed-stage-20261213]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Restore UI asset
+        run: cat app/src/main/assets/prototype.*.b64 | base64 -d | gzip -d > app/src/main/assets/bitacorner-prototype.html
+      - name: Build unsigned stage candidate without release credentials
+        run: |
+          python3 -c "from pathlib import Path; p=Path('app/build.gradle'); s=p.read_text(); assert s.count('signingConfig signingConfigs.release') == 1; p.write_text(s.replace('signingConfig signingConfigs.release', 'signingConfig null'))"
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease
+      - uses: actions/upload-artifact@v6
+        with:
+          name: unsigned-stage-intermediate
+          path: app/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: unsigned-stage-intermediate
+          path: input
+      - name: Sign and verify isolated stage APK
+        env:
+          KEY_DATA: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$KEY_DATA" && test -n "$KEYSTORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD"
+          umask 077
+          KEYFILE="$RUNNER_TEMP/bitacorner-signing.p12"
+          trap 'rm -f "$KEYFILE"' EXIT
+          printf '%s' "$KEY_DATA" | base64 --decode > "$KEYFILE"
+          mapfile -t APK_FILES < <(find input -type f -name '*-unsigned.apk')
+          test "${#APK_FILES[@]}" -eq 1
+          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$SIGNER" sign --ks "$KEYFILE" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out bitacorner-stage-signed.apk "${APK_FILES[0]}"
+          "$SIGNER" verify --verbose --print-certs bitacorner-stage-signed.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging bitacorner-stage-signed.apk | head -n 1
+      - uses: actions/upload-artifact@v6
+        with:
+          name: bitacorner-stage-signed-test
+          path: bitacorner-stage-signed.apk
+          if-no-files-found: error
+          retention-days: 7
